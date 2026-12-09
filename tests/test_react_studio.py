@@ -426,6 +426,50 @@ def test_disambiguate_preserves_raw_raster_camera_pairs():
     assert stored_name == "x.jpg"
 
 
+def test_renamed_raster_stem_does_not_pair_with_raw_import(api_server, monkeypatch):
+    req, _, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    photo = _make_jpeg((45, 55, 70))
+    req("POST", f"/api/projects/{pid}/photos", photo, {"X-Filename": "a.jpg"})
+
+    png = io.BytesIO()
+    Image.open(io.BytesIO(photo)).save(png, format="PNG")
+    code, result, _ = req(
+        "POST",
+        f"/api/projects/{pid}/photos",
+        png.getvalue(),
+        {"X-Filename": "a.png"},
+    )
+    assert code == 200 and result["photo"]["name"] == "a-1.png"
+
+    original_read_info = react_studio.read_info
+    original_load_preview = react_studio.load_preview
+
+    def read_info(path):
+        if Path(path).suffix.lower() == ".nef":
+            return SimpleNamespace(width=120, height=90, sha256="fake-raw")
+        return original_read_info(path)
+
+    def load_preview(path, max_side):
+        if Path(path).suffix.lower() == ".nef":
+            return np.zeros((16, 16, 3), dtype=np.uint8)
+        return original_load_preview(path, max_side)
+
+    monkeypatch.setattr(react_studio, "read_info", read_info)
+    monkeypatch.setattr(react_studio, "load_preview", load_preview)
+    code, raw, _ = req(
+        "POST",
+        f"/api/projects/{pid}/photos",
+        b"fake raw bytes",
+        {"X-Filename": "a-1.NEF"},
+    )
+
+    assert code == 200
+    assert raw["photo"]["name"] == "a-1-1.NEF"
+    assert Path(raw["photo"]["name"]).stem.lower() != Path(result["photo"]["name"]).stem.lower()
+
+
 def test_remove_reference_preserves_dotted_stem_reference(api_server):
     req, wait_job, _ = api_server
     _, project, _ = req("POST", "/api/projects")

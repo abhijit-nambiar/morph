@@ -307,9 +307,13 @@ class ProjectSession:
                 tmp_file.unlink(missing_ok=True)
                 return self._record_unreadable(clean_name, "could not decode image file")
 
-            existing_files = [p for p in self.originals_dir.iterdir() if p.is_file()]
-            existing_lower = {p.name.lower() for p in existing_files}
-            existing_stems = {p.stem.lower() for p in existing_files}
+            all_files = [p for p in self.originals_dir.iterdir() if p.is_file()]
+            existing_lower = {p.name.lower() for p in all_files}
+            existing_stems = {p.stem.lower() for p in all_files}
+            original_names = {
+                item["name"] for item in self.meta["imported"] if item["name"] == item["original_name"]
+            }
+            existing_files = [p for p in all_files if p.name in original_names]
             stored_name = _disambiguate_name(existing_lower, clean_name, existing_stems, existing_files)
             dest = self.originals_dir / stored_name
             tmp_file.replace(dest)
