@@ -7,12 +7,14 @@ import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from PIL import Image
 
 from morph import react_studio
+from morph.scenes import Scene
 
 
 def _make_jpeg(color: tuple[int, int, int], size=(120, 90), accent: tuple[int, int, int] = (220, 180, 140)) -> bytes:
@@ -37,6 +39,42 @@ def _warm_edit(raw_jpeg: bytes) -> bytes:
     buf = io.BytesIO()
     Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(buf, "JPEG", quality=95)
     return buf.getvalue()
+
+
+def _two_scene_album(req, wait_job, monkeypatch):
+    monkeypatch.setattr(
+        react_studio,
+        "cluster",
+        lambda album, threshold=0.4: [
+            Scene("scene-01", ["a.jpg"], "a.jpg"),
+            Scene("scene-02", ["b.jpg"], "b.jpg"),
+        ],
+    )
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    same_photo = _make_jpeg((45, 55, 70))
+    photos = {
+        "a.jpg": same_photo,
+        "b.jpg": same_photo,
+    }
+    for name, data in photos.items():
+        code, _, _ = req("POST", f"/api/projects/{pid}/photos", data, {"X-Filename": name})
+        assert code == 200
+    req("POST", f"/api/projects/{pid}/analyze")
+    assert wait_job(pid, "analyze")["state"] == "done"
+    return pid, photos
+
+
+def _add_confirmed_reference(req, pid, name, data):
+    code, result, _ = req(
+        "POST",
+        f"/api/projects/{pid}/references",
+        _warm_edit(data),
+        {"X-Photo-Name": name, "X-Filename": f"{name}.edit.jpg"},
+    )
+    assert code == 200, result
+    code, result, _ = req("POST", f"/api/projects/{pid}/references/confirm", {"photo": name})
+    assert code == 200 and result["confirmed"]
 
 
 @pytest.fixture
@@ -173,7 +211,8 @@ def test_full_react_studio_backend_flow(api_server, monkeypatch, capsys):
 
     # Skip another scene if multiple scenes exist
     if len(st["scenes"]) > 1:
-        other_scene = st["scenes"][1]["id"]
+        reference_scene = st["photos"]["DSC_001.jpg"]["scene"]
+        other_scene = next(scene["id"] for scene in st["scenes"] if scene["id"] != reference_scene)
         c, sk, _ = req("POST", f"/api/projects/{pid}/scenes/skip", {"scene_id": other_scene, "skipped": True})
         assert c == 200 and other_scene in sk["skipped_scenes"]
 
@@ -248,9 +287,214 @@ def test_partial_export_distinguished(api_server, monkeypatch):
     assert c == 200 and "-partial.zip" in headers.get("Content-Disposition", "")
 
 
+def test_apply_rejects_only_reference_from_skipped_scene(api_server, monkeypatch):
+    req, wait_job, _ = api_server
+    pid, photos = _two_scene_album(req, wait_job, monkeypatch)
+    _add_confirmed_reference(req, pid, "a.jpg", photos["a.jpg"])
+    _, state, _ = req("GET", f"/api/projects/{pid}")
+    skipped_scene = next(scene["id"] for scene in state["scenes"] if "a.jpg" in scene["photos"])
+    code, _, _ = req("POST", f"/api/projects/{pid}/scenes/skip", {"scene_id": skipped_scene})
+    assert code == 200
+    _, skipped_state, _ = req("GET", f"/api/projects/{pid}")
+    assert skipped_state["confirmed_reference_count"] == 0
+
+    code, error, _ = req("POST", f"/api/projects/{pid}/apply")
+    assert code == 422
+    assert "confirm at least one reference pair" in error["error"]
+
+
+def test_apply_excludes_references_from_skipped_scenes(api_server, monkeypatch):
+    req, wait_job, _ = api_server
+    pid, photos = _two_scene_album(req, wait_job, monkeypatch)
+    _add_confirmed_reference(req, pid, "a.jpg", photos["a.jpg"])
+    _add_confirmed_reference(req, pid, "b.jpg", photos["b.jpg"])
+    _, state, _ = req("GET", f"/api/projects/{pid}")
+    skipped_scene = next(scene["id"] for scene in state["scenes"] if "a.jpg" in scene["photos"])
+    code, _, _ = req("POST", f"/api/projects/{pid}/scenes/skip", {"scene_id": skipped_scene})
+    assert code == 200
+
+    used_references = []
+    monkeypatch.setattr(
+        react_studio,
+        "make_reference",
+        lambda _album, name, _recipe, _scene: SimpleNamespace(name=name),
+    )
+
+    def stop_before_export(_album, refs, _scenes, progress=None):
+        used_references.extend(ref.name for ref in refs)
+        raise RuntimeError("stop after checking references")
+
+    monkeypatch.setattr(react_studio, "propagate", stop_before_export)
+    code, job, _ = req("POST", f"/api/projects/{pid}/apply")
+    assert code == 200 and job["kind"] == "apply"
+    assert wait_job(pid, "apply")["state"] == "error"
+    assert used_references == ["b.jpg"]
+
+
+def test_recovery_clears_zip_ready_when_archive_is_missing(api_server):
+    req, _, data_dir = api_server
+    _, project, _ = req("POST", "/api/projects")
+    meta_path = data_dir / project["id"] / "studio_meta.json"
+    meta = json.loads(meta_path.read_text())
+    meta["export"] = {
+        **react_studio._default_export_meta(),
+        "status": "complete",
+        "zip_ready": True,
+        "zip_bytes": 123,
+    }
+    meta_path.write_text(json.dumps(meta))
+
+    restarted = react_studio.Workspace(data_dir).get_project(project["id"])
+
+    assert restarted.meta["export"]["zip_ready"] is False
+    assert restarted.meta["export"]["status"] == "failed"
+    assert restarted.meta["export"]["error"] == "previous export was interrupted; please run this step again"
+
+
 def test_loopback_security(api_server):
     req, _, _ = api_server
     code, _, _ = req("GET", "/api/health", headers={"Host": "evil.example"})
     assert code == 403
     code, _, _ = req("GET", "/api/health", headers={"Origin": "http://evil.example"})
     assert code == 403
+
+
+def test_media_rejects_unimported_and_traversal_names(api_server):
+    req, _, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    req("POST", f"/api/projects/{pid}/photos", _make_jpeg((45, 55, 70)), {"X-Filename": "photo.jpg"})
+
+    code, _, _ = req("GET", f"/api/projects/{pid}/media/orig/..%2F..%2Fstudio_meta.json")
+    assert code == 404
+
+    code, _, _ = req("GET", f"/api/projects/{pid}/media/orig/unknown.jpg")
+    assert code == 404
+
+
+def test_import_after_analysis_is_rejected(api_server):
+    req, wait_job, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    req("POST", f"/api/projects/{pid}/photos", _make_jpeg((45, 55, 70)), {"X-Filename": "photo.jpg"})
+    req("POST", f"/api/projects/{pid}/analyze")
+    assert wait_job(pid, "analyze")["state"] == "done"
+
+    code, error, _ = req(
+        "POST",
+        f"/api/projects/{pid}/photos",
+        _make_jpeg((55, 65, 80)),
+        {"X-Filename": "late.jpg"},
+    )
+    assert code == 409
+    assert error["error"] == "this album is already grouped. start a new album to add more photos."
+
+
+def test_import_disambiguates_same_stem_photos(api_server):
+    req, _, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    code, jpeg, _ = req(
+        "POST",
+        f"/api/projects/{pid}/photos",
+        _make_jpeg((45, 55, 70)),
+        {"X-Filename": "a.jpg"},
+    )
+    assert code == 200 and jpeg["photo"]["name"] == "a.jpg"
+
+    png = io.BytesIO()
+    Image.open(io.BytesIO(_make_jpeg((55, 65, 80)))).save(png, format="PNG")
+    code, other, _ = req(
+        "POST",
+        f"/api/projects/{pid}/photos",
+        png.getvalue(),
+        {"X-Filename": "a.png"},
+    )
+    assert code == 200 and other["photo"]["name"] == "a-1.png"
+    assert Path(jpeg["photo"]["name"]).stem.lower() != Path(other["photo"]["name"]).stem.lower()
+
+
+def test_disambiguate_preserves_raw_raster_camera_pairs():
+    raw_file = Path("x.NEF")
+    stored_name = react_studio._disambiguate_name(
+        {"x.nef"},
+        "x.jpg",
+        {"x"},
+        [raw_file],
+    )
+
+    assert stored_name == "x.jpg"
+
+
+def test_renamed_raster_stem_does_not_pair_with_raw_import(api_server, monkeypatch):
+    req, _, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    photo = _make_jpeg((45, 55, 70))
+    req("POST", f"/api/projects/{pid}/photos", photo, {"X-Filename": "a.jpg"})
+
+    png = io.BytesIO()
+    Image.open(io.BytesIO(photo)).save(png, format="PNG")
+    code, result, _ = req(
+        "POST",
+        f"/api/projects/{pid}/photos",
+        png.getvalue(),
+        {"X-Filename": "a.png"},
+    )
+    assert code == 200 and result["photo"]["name"] == "a-1.png"
+
+    original_read_info = react_studio.read_info
+    original_load_preview = react_studio.load_preview
+
+    def read_info(path):
+        if Path(path).suffix.lower() == ".nef":
+            return SimpleNamespace(width=120, height=90, sha256="fake-raw")
+        return original_read_info(path)
+
+    def load_preview(path, max_side):
+        if Path(path).suffix.lower() == ".nef":
+            return np.zeros((16, 16, 3), dtype=np.uint8)
+        return original_load_preview(path, max_side)
+
+    monkeypatch.setattr(react_studio, "read_info", read_info)
+    monkeypatch.setattr(react_studio, "load_preview", load_preview)
+    code, raw, _ = req(
+        "POST",
+        f"/api/projects/{pid}/photos",
+        b"fake raw bytes",
+        {"X-Filename": "a-1.NEF"},
+    )
+
+    assert code == 200
+    assert raw["photo"]["name"] == "a-1-1.NEF"
+    assert Path(raw["photo"]["name"]).stem.lower() != Path(result["photo"]["name"]).stem.lower()
+
+
+def test_remove_reference_preserves_dotted_stem_reference(api_server):
+    req, wait_job, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    photos = {
+        "portrait.jpg": _make_jpeg((45, 55, 70)),
+        "portrait.bw.jpg": _make_jpeg((55, 65, 80)),
+    }
+    for name, data in photos.items():
+        req("POST", f"/api/projects/{pid}/photos", data, {"X-Filename": name})
+    req("POST", f"/api/projects/{pid}/analyze")
+    assert wait_job(pid, "analyze")["state"] == "done"
+
+    for name, data in photos.items():
+        code, _, _ = req(
+            "POST",
+            f"/api/projects/{pid}/references",
+            _warm_edit(data),
+            {"X-Photo-Name": name, "X-Filename": f"{name}.edit.jpg"},
+        )
+        assert code == 200
+
+    code, _, _ = req("DELETE", f"/api/projects/{pid}/references/portrait.jpg")
+    assert code == 200
+    code, state, _ = req("GET", f"/api/projects/{pid}")
+    assert code == 200
+    assert "portrait.jpg" not in state["references"]
+    assert "portrait.bw.jpg" in state["references"]

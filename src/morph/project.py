@@ -154,8 +154,8 @@ class Project:
 
     def remove_reference(self, name: str) -> None:
         stem = Path(self.album.get(name).name).stem
-        for p in self.ref_dir.glob(f"{stem}.*"):
-            p.unlink()
+        (self.ref_dir / f"{stem}.json").unlink(missing_ok=True)
+        (self.ref_dir / f"{stem}.target.png").unlink(missing_ok=True)
 
     def candidate_semantics(self, cand: np.ndarray) -> tuple[dict, int]:
         """Re-segment a candidate so the guard can compare regions/faces (catches added/removed/moved objects)."""

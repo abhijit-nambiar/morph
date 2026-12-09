@@ -96,14 +96,16 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
   const pickDefaultReviewPhoto = useCallback((st: ProjectState): string | null => {
     const names = Object.keys(st.photos);
     if (!names.length) return null;
+    const exportedNames = names.filter((n) => Boolean(st.export.files[n]));
+    const candidates = exportedNames.length > 0 ? exportedNames : names;
     const confirmedRefs = new Set(
       Object.values(st.references)
         .filter((r) => r.confirmed)
         .map((r) => r.name)
     );
     // Open review on a non-reference photo when available
-    const nonRef = names.find((n) => !confirmedRefs.has(n));
-    return nonRef || names[0];
+    const nonRef = candidates.find((n) => !confirmedRefs.has(n));
+    return nonRef || candidates[0];
   }, []);
 
   const syncStepFromState = useCallback(
@@ -194,6 +196,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
 
   // Poll active background job (and resume cleanly after refresh)
   const isJobRunning = project?.job.state === "running";
+  const isGrouped = Boolean(project?.analyzed || project?.scenes?.length);
   const activeProjectId = project?.id || null;
 
   useEffect(() => {
@@ -384,18 +387,23 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
     const sc = project.scenes.find((s) => s.id === sceneFilter);
     return sc ? sc.photos : [];
   }, [project?.scenes, sceneFilter]);
+  const hasEditedVersion = (name: string) => Boolean(project?.export.files[name]);
+  const isExportFailure = (name: string) =>
+    Boolean(project && project.export.status !== "none" && !hasEditedVersion(name));
 
   useEffect(() => {
     if (step !== "review" || !project) return;
     if (reviewPhotos.length === 0) return;
     if (!selectedReviewPhoto || !reviewPhotos.includes(selectedReviewPhoto)) {
+      const exportedPhotos = reviewPhotos.filter((n) => Boolean(project.export.files[n]));
+      const candidates = exportedPhotos.length > 0 ? exportedPhotos : reviewPhotos;
       const confirmedRefs = new Set(
         Object.values(project.references)
           .filter((r) => r.confirmed)
           .map((r) => r.name)
       );
-      const nonRef = reviewPhotos.find((n) => !confirmedRefs.has(n));
-      setSelectedReviewPhoto(nonRef || reviewPhotos[0]);
+      const nonRef = candidates.find((n) => !confirmedRefs.has(n));
+      setSelectedReviewPhoto(nonRef || candidates[0]);
     }
   }, [step, project, reviewPhotos, selectedReviewPhoto]);
 
@@ -498,7 +506,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={Boolean(uploading)}
+                  disabled={Boolean(uploading) || isJobRunning || isGrouped}
                   onClick={() => folderInputRef.current?.click()}
                 >
                   choose album
@@ -506,12 +514,17 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                 <button
                   type="button"
                   className="btn btn-outline"
-                  disabled={Boolean(uploading)}
+                  disabled={Boolean(uploading) || isJobRunning || isGrouped}
                   onClick={() => filesInputRef.current?.click()}
                 >
                   select photos
                 </button>
               </div>
+              {isGrouped ? (
+                <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
+                  this album is already grouped. start a new album to add more photos.
+                </div>
+              ) : null}
               <div style={{ fontSize: 12.5, color: "var(--subtle)" }}>
                 supports jpeg, png, tiff, webp, heic, avif, and camera raw formats decoded by morph.
               </div>
@@ -522,6 +535,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                 className="sr-only"
                 multiple
                 webkitdirectory=""
+                disabled={isGrouped || isJobRunning}
                 onChange={(e) => handleImportFiles(e.target.files)}
               />
               <input
@@ -530,6 +544,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                 className="sr-only"
                 multiple
                 accept={acceptAttr}
+                disabled={isGrouped || isJobRunning}
                 onChange={(e) => handleImportFiles(e.target.files)}
               />
             </div>
@@ -757,7 +772,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                         <span className="scene-status">
                           {sc.photos.length} {sc.photos.length === 1 ? "photo" : "photos"}
                         </span>
-                        {confirmedInScene.length > 0 ? (
+                        {!sc.skipped && confirmedInScene.length > 0 ? (
                           <span className="scene-status is-ok">
                             {confirmedInScene.length} confirmed{" "}
                             {confirmedInScene.length === 1 ? "reference" : "references"}
@@ -1075,10 +1090,18 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                         </div>
                         <div className="photo-card">
                           <div className="photo-box">
-                            <img
-                              src={mediaUrl(project.id, "edited", selectedReviewPhoto, mediaVersion)}
-                              alt={`edited ${selectedReviewPhoto}`}
-                            />
+                            {hasEditedVersion(selectedReviewPhoto) ? (
+                              <img
+                                src={mediaUrl(project.id, "edited", selectedReviewPhoto, mediaVersion)}
+                                alt={`edited ${selectedReviewPhoto}`}
+                              />
+                            ) : (
+                              <div className="no-edited-version">
+                                {isExportFailure(selectedReviewPhoto)
+                                  ? "no edited version — this photo failed to export."
+                                  : "no edited version yet."}
+                              </div>
+                            )}
                           </div>
                           <div className="photo-meta">
                             <span>edited</span>
@@ -1088,15 +1111,23 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                     ) : (
                       <div className="photo-card">
                         <div className="photo-box" style={{ maxHeight: 560 }}>
-                          <img
-                            src={mediaUrl(
-                              project.id,
-                              reviewMode === "original" ? "orig" : "edited",
-                              selectedReviewPhoto,
-                              mediaVersion
+                          {reviewMode === "original" || hasEditedVersion(selectedReviewPhoto) ? (
+                            <img
+                              src={mediaUrl(
+                                project.id,
+                                reviewMode === "original" ? "orig" : "edited",
+                                selectedReviewPhoto,
+                                mediaVersion
+                              )}
+                              alt={`${reviewMode} ${selectedReviewPhoto}`}
+                            />
+                            ) : (
+                              <div className="no-edited-version">
+                                {isExportFailure(selectedReviewPhoto)
+                                  ? "no edited version — this photo failed to export."
+                                  : "no edited version yet."}
+                              </div>
                             )}
-                            alt={`${reviewMode} ${selectedReviewPhoto}`}
-                          />
                         </div>
                         <div className="photo-meta">
                           <span>{reviewMode}</span>
@@ -1110,24 +1141,34 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                   {reviewPhotos.map((name) => {
                     const isRef = Boolean(project.references[name]?.confirmed);
                     const isSelected = name === selectedReviewPhoto;
+                    const hasEdited = hasEditedVersion(name);
+                    const failed = isExportFailure(name);
                     return (
                       <button
                         key={name}
                         type="button"
-                        className={`picker-thumb${isSelected ? " selected" : ""}`}
+                        className={`picker-thumb${isSelected ? " selected" : ""}${failed ? " failed-export" : ""}${!hasEdited && !failed ? " pending-export" : ""}`}
                         onClick={() => setSelectedReviewPhoto(name)}
                       >
                         <div className="picker-thumb-img">
-                          <img
-                            src={mediaUrl(project.id, "edited-thumb", name, mediaVersion)}
-                            alt={name}
-                            loading="lazy"
-                          />
+                          {hasEdited ? (
+                            <img
+                              src={mediaUrl(project.id, "edited-thumb", name, mediaVersion)}
+                              alt={name}
+                              loading="lazy"
+                            />
+                          ) : (
+                            <span className={failed ? "failed-export-placeholder" : "pending-export-placeholder"}>
+                              {failed ? "failed" : "pending"}
+                            </span>
+                          )}
                         </div>
                         <span className="picker-thumb-name" title={name}>
                           {name}
                         </span>
-                        <span className="picker-thumb-tag">{isRef ? "reference" : "edited"}</span>
+                        <span className="picker-thumb-tag">
+                          {hasEdited ? (isRef ? "reference" : "edited") : failed ? "failed" : "pending"}
+                        </span>
                       </button>
                     );
                   })}

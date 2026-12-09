@@ -32,7 +32,7 @@ from PIL import Image
 from . import album as album_mod
 from .album import Album
 from .export import add_grain, output_names, render_photo, verify
-from .imageio import IMAGE_SUFFIXES, load_preview, load_rgb_bytes, read_info, save_image
+from .imageio import IMAGE_SUFFIXES, is_raw, load_preview, load_rgb_bytes, read_info, save_image
 from .project import Project
 from .propagate import make_reference, propagate
 from .recipe import Recipe
@@ -72,13 +72,24 @@ def _lowercase_message(text: str) -> str:
     return text[0].lower() + text[1:]
 
 
-def _disambiguate_name(existing_lower: set[str], filename: str) -> str:
-    if filename.lower() not in existing_lower:
+def _disambiguate_name(
+    existing_lower: set[str],
+    filename: str,
+    existing_stems: set[str] | None = None,
+    existing_files: list[Path] | None = None,
+) -> str:
+    path = Path(filename)
+    stem, suffix = path.stem, path.suffix
+    same_name = filename.lower() in existing_lower
+    same_stem_files = [p for p in existing_files or [] if p.stem.lower() == stem.lower()]
+    if not same_name and same_stem_files and all(is_raw(p) != is_raw(path) for p in same_stem_files):
         return filename
-    p = Path(filename)
-    stem, suffix = p.stem, p.suffix
-    idx = 2
-    while f"{stem}-{idx}{suffix}".lower() in existing_lower:
+    if not same_name and (existing_stems is None or stem.lower() not in existing_stems):
+        return filename
+    idx = 2 if same_name else 1
+    while f"{stem}-{idx}{suffix}".lower() in existing_lower or (
+        existing_stems is not None and f"{stem}-{idx}".lower() in existing_stems
+    ):
         idx += 1
     return f"{stem}-{idx}{suffix}"
 
@@ -217,6 +228,7 @@ class ProjectSession:
         tmp.replace(self.meta_path)
 
     def _load_job(self) -> dict:
+        job = None
         if self.job_path.exists():
             try:
                 job = json.loads(self.job_path.read_text())
@@ -229,9 +241,19 @@ class ProjectSession:
                         "error": "previous job was interrupted; please run this step again",
                     }
                     self._save_job(job)
-                return job
             except Exception:  # noqa: BLE001
                 pass
+        export = self.meta.get("export", _default_export_meta())
+        if export.get("zip_ready") and not self.zip_path.is_file():
+            self.meta["export"] = {
+                **_default_export_meta(),
+                "status": "failed",
+                "error": "previous export was interrupted; please run this step again",
+                "updated_at": _now_iso(),
+            }
+            self._save_meta()
+        if job is not None:
+            return job
         return {"state": "idle", "kind": None, "stage": None, "stage_label": "", "i": 0, "n": 0, "indeterminate": False}
 
     def _save_job(self, job: dict) -> None:
@@ -260,6 +282,10 @@ class ProjectSession:
     # ---- import -------------------------------------------------------------------------------
     def import_photo(self, raw_filename: str, data: bytes) -> dict:
         with self.lock:
+            if (
+                self.job.get("kind") == "analyze" and self.job.get("state") in {"running", "done"}
+            ) or self._project is not None or (self.root / "project.json").exists():
+                raise RuntimeError("this album is already grouped. start a new album to add more photos.")
             if self.job.get("state") == "running":
                 raise RuntimeError("wait for the current job to finish before importing more photos")
             clean_name = _safe_filename(raw_filename)
@@ -281,8 +307,14 @@ class ProjectSession:
                 tmp_file.unlink(missing_ok=True)
                 return self._record_unreadable(clean_name, "could not decode image file")
 
-            existing_lower = {p.name.lower() for p in self.originals_dir.iterdir() if p.is_file()}
-            stored_name = _disambiguate_name(existing_lower, clean_name)
+            all_files = [p for p in self.originals_dir.iterdir() if p.is_file()]
+            existing_lower = {p.name.lower() for p in all_files}
+            existing_stems = {p.stem.lower() for p in all_files}
+            original_names = {
+                item["name"] for item in self.meta["imported"] if item["name"] == item["original_name"]
+            }
+            existing_files = [p for p in all_files if p.name in original_names]
+            stored_name = _disambiguate_name(existing_lower, clean_name, existing_stems, existing_files)
             dest = self.originals_dir / stored_name
             tmp_file.replace(dest)
 
@@ -478,7 +510,12 @@ class ProjectSession:
                 raise RuntimeError("another job is already running")
             project = self._ensure_project()
             confirmed_names = set(self.meta.get("confirmed_references", []))
-            refs = [r for r in project.references() if r.name in confirmed_names]
+            skipped_scenes = set(self.meta.get("skipped_scenes", []))
+            refs = [
+                r
+                for r in project.references()
+                if r.name in confirmed_names and project.scene_of(r.name) not in skipped_scenes
+            ]
             if not refs:
                 raise ValueError("confirm at least one reference pair before applying to the album")
             total = len(project.album.photos)
@@ -504,7 +541,12 @@ class ProjectSession:
         with self.global_job_lock:
             try:
                 project = self._ensure_project()
-                refs = [r for r in project.references() if r.name in confirmed_names]
+                skipped_scenes = set(self.meta.get("skipped_scenes", []))
+                refs = [
+                    r
+                    for r in project.references()
+                    if r.name in confirmed_names and project.scene_of(r.name) not in skipped_scenes
+                ]
                 if not refs:
                     raise RuntimeError("confirm at least one reference pair before applying to the album")
 
@@ -637,6 +679,10 @@ class ProjectSession:
 
     # ---- media serving ------------------------------------------------------------------------
     def media_jpeg(self, kind: str, name: str) -> bytes:
+        imported_names = {entry["name"] for entry in self.meta["imported"]}
+        if name not in imported_names:
+            raise KeyError(f"photo not found: {name}")
+
         key = (kind, name)
         if key in self._preview_cache:
             return self._preview_cache[key]
@@ -704,6 +750,7 @@ class ProjectSession:
             p = self._project
             confirmed = set(self.meta.get("confirmed_references", []))
             skipped_scenes = list(self.meta.get("skipped_scenes", []))
+            skipped_scene_set = set(skipped_scenes)
             scenes_data = None
             photos_data: dict[str, dict] = {}
             references_data: dict[str, dict] = {}
@@ -753,7 +800,9 @@ class ProjectSession:
                 "scenes": scenes_data,
                 "photos": photos_data,
                 "references": references_data,
-                "confirmed_reference_count": sum(1 for r in references_data.values() if r["confirmed"]),
+                "confirmed_reference_count": sum(
+                    1 for r in references_data.values() if r["confirmed"] and r["scene"] not in skipped_scene_set
+                ),
                 "skipped_scenes": skipped_scenes,
                 "export": dict(self.meta.get("export", _default_export_meta())),
                 "job": dict(self.job),

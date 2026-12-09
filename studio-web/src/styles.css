@@ -425,6 +425,13 @@ img {
   object-fit: contain;
 }
 
+.photo-box .no-edited-version {
+  padding: 24px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
 .photo-box.cover img {
   object-fit: cover;
 }
@@ -753,6 +760,27 @@ img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.picker-thumb.failed-export .picker-thumb-img,
+.picker-thumb.pending-export .picker-thumb-img {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.failed-export-placeholder {
+  color: #f0a19b;
+  font-size: 11px;
+}
+
+.pending-export-placeholder {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.picker-thumb.failed-export .picker-thumb-tag {
+  color: #f0a19b;
 }
 
 .picker-thumb-name {
