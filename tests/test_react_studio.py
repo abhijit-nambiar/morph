@@ -151,6 +151,31 @@ def test_preset_routes_and_archive(api_server, monkeypatch):
         assert "develop → presets → + → import presets" in readme
 
 
+def test_preset_sources_follow_exported_recipes_after_skipping_reference(api_server, monkeypatch):
+    req, wait_job, _ = api_server
+    pid, photos = _two_scene_album(req, wait_job, monkeypatch)
+    _add_confirmed_reference(req, pid, "a.jpg", photos["a.jpg"])
+    req("POST", f"/api/projects/{pid}/apply")
+    assert wait_job(pid, "apply")["state"] == "done"
+
+    code, before, _ = req("GET", f"/api/projects/{pid}/presets")
+    assert code == 200
+    original_recipe = before["scenes"]["scene-01"]["recipe"]
+    assert before["scenes"]["scene-01"]["source"] == "reference"
+
+    code, state, _ = req("GET", f"/api/projects/{pid}")
+    assert code == 200
+    reference_scene = next(scene["id"] for scene in state["scenes"] if "a.jpg" in scene["photos"])
+    code, _, _ = req("POST", f"/api/projects/{pid}/scenes/skip", {"scene_id": reference_scene})
+    assert code == 200
+
+    code, after, _ = req("GET", f"/api/projects/{pid}/presets")
+    assert code == 200
+    assert after["photos"]["a.jpg"]["role"] == "reference"
+    assert after["scenes"]["scene-01"]["source"] == "reference"
+    assert after["scenes"]["scene-01"]["recipe"] == original_recipe
+
+
 @pytest.fixture
 def api_server(tmp_path, fake_models):
     srv = react_studio.make_server(tmp_path / "studio-data", "127.0.0.1", 0)

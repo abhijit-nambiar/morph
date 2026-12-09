@@ -761,14 +761,12 @@ class ProjectSession:
                 continue
             recipes[name] = Recipe.from_json(json.loads(recipe_path.read_text())).clamped()
 
-        confirmed = set(self.meta.get("confirmed_references", []))
-        skipped = set(self.meta.get("skipped_scenes", []))
         photos = {}
         for name, recipe in recipes.items():
             scene = project.scene_of(name)
             photos[name] = {
                 "scene": scene,
-                "role": "reference" if name in confirmed and scene not in skipped else "propagated",
+                "role": "reference" if recipe.meta.get("role") == "reference" else "propagated",
                 "summary": recipe.describe(12),
                 "omissions": xmp_omissions(recipe),
                 "recipe": recipe.to_json(),
@@ -780,7 +778,7 @@ class ProjectSession:
                 (
                     name
                     for name in scene.photos
-                    if scene.id not in skipped and name in confirmed and name in recipes
+                    if name in recipes and recipes[name].meta.get("role") == "reference"
                 ),
                 None,
             )
