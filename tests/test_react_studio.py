@@ -309,3 +309,33 @@ def test_import_disambiguates_same_stem_photos(api_server):
     )
     assert code == 200 and other["photo"]["name"] == "a-1.png"
     assert Path(jpeg["photo"]["name"]).stem.lower() != Path(other["photo"]["name"]).stem.lower()
+
+
+def test_remove_reference_preserves_dotted_stem_reference(api_server):
+    req, wait_job, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    photos = {
+        "portrait.jpg": _make_jpeg((45, 55, 70)),
+        "portrait.bw.jpg": _make_jpeg((55, 65, 80)),
+    }
+    for name, data in photos.items():
+        req("POST", f"/api/projects/{pid}/photos", data, {"X-Filename": name})
+    req("POST", f"/api/projects/{pid}/analyze")
+    assert wait_job(pid, "analyze")["state"] == "done"
+
+    for name, data in photos.items():
+        code, _, _ = req(
+            "POST",
+            f"/api/projects/{pid}/references",
+            _warm_edit(data),
+            {"X-Photo-Name": name, "X-Filename": f"{name}.edit.jpg"},
+        )
+        assert code == 200
+
+    code, _, _ = req("DELETE", f"/api/projects/{pid}/references/portrait.jpg")
+    assert code == 200
+    code, state, _ = req("GET", f"/api/projects/{pid}")
+    assert code == 200
+    assert "portrait.jpg" not in state["references"]
+    assert "portrait.bw.jpg" in state["references"]
