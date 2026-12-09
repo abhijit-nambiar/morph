@@ -285,3 +285,27 @@ def test_import_after_analysis_is_rejected(api_server):
     )
     assert code == 409
     assert error["error"] == "this album is already grouped. start a new album to add more photos."
+
+
+def test_import_disambiguates_same_stem_photos(api_server):
+    req, _, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    code, jpeg, _ = req(
+        "POST",
+        f"/api/projects/{pid}/photos",
+        _make_jpeg((45, 55, 70)),
+        {"X-Filename": "a.jpg"},
+    )
+    assert code == 200 and jpeg["photo"]["name"] == "a.jpg"
+
+    png = io.BytesIO()
+    Image.open(io.BytesIO(_make_jpeg((55, 65, 80)))).save(png, format="PNG")
+    code, other, _ = req(
+        "POST",
+        f"/api/projects/{pid}/photos",
+        png.getvalue(),
+        {"X-Filename": "a.png"},
+    )
+    assert code == 200 and other["photo"]["name"] == "a-1.png"
+    assert Path(jpeg["photo"]["name"]).stem.lower() != Path(other["photo"]["name"]).stem.lower()

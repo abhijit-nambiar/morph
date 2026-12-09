@@ -72,13 +72,16 @@ def _lowercase_message(text: str) -> str:
     return text[0].lower() + text[1:]
 
 
-def _disambiguate_name(existing_lower: set[str], filename: str) -> str:
-    if filename.lower() not in existing_lower:
+def _disambiguate_name(existing_lower: set[str], filename: str, existing_stems: set[str] | None = None) -> str:
+    path = Path(filename)
+    stem, suffix = path.stem, path.suffix
+    same_name = filename.lower() in existing_lower
+    if not same_name and (existing_stems is None or stem.lower() not in existing_stems):
         return filename
-    p = Path(filename)
-    stem, suffix = p.stem, p.suffix
-    idx = 2
-    while f"{stem}-{idx}{suffix}".lower() in existing_lower:
+    idx = 2 if same_name else 1
+    while f"{stem}-{idx}{suffix}".lower() in existing_lower or (
+        existing_stems is not None and f"{stem}-{idx}".lower() in existing_stems
+    ):
         idx += 1
     return f"{stem}-{idx}{suffix}"
 
@@ -285,8 +288,10 @@ class ProjectSession:
                 tmp_file.unlink(missing_ok=True)
                 return self._record_unreadable(clean_name, "could not decode image file")
 
-            existing_lower = {p.name.lower() for p in self.originals_dir.iterdir() if p.is_file()}
-            stored_name = _disambiguate_name(existing_lower, clean_name)
+            existing_files = [p for p in self.originals_dir.iterdir() if p.is_file()]
+            existing_lower = {p.name.lower() for p in existing_files}
+            existing_stems = {p.stem.lower() for p in existing_files}
+            stored_name = _disambiguate_name(existing_lower, clean_name, existing_stems)
             dest = self.originals_dir / stored_name
             tmp_file.replace(dest)
 
