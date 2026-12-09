@@ -254,3 +254,16 @@ def test_loopback_security(api_server):
     assert code == 403
     code, _, _ = req("GET", "/api/health", headers={"Origin": "http://evil.example"})
     assert code == 403
+
+
+def test_media_rejects_unimported_and_traversal_names(api_server):
+    req, _, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    req("POST", f"/api/projects/{pid}/photos", _make_jpeg((45, 55, 70)), {"X-Filename": "photo.jpg"})
+
+    code, _, _ = req("GET", f"/api/projects/{pid}/media/orig/..%2F..%2Fstudio_meta.json")
+    assert code == 404
+
+    code, _, _ = req("GET", f"/api/projects/{pid}/media/orig/unknown.jpg")
+    assert code == 404

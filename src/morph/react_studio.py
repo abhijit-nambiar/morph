@@ -637,6 +637,10 @@ class ProjectSession:
 
     # ---- media serving ------------------------------------------------------------------------
     def media_jpeg(self, kind: str, name: str) -> bytes:
+        imported_names = {entry["name"] for entry in self.meta["imported"]}
+        if name not in imported_names:
+            raise KeyError(f"photo not found: {name}")
+
         key = (kind, name)
         if key in self._preview_cache:
             return self._preview_cache[key]
