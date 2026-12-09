@@ -295,6 +295,8 @@ def test_apply_rejects_only_reference_from_skipped_scene(api_server, monkeypatch
     skipped_scene = next(scene["id"] for scene in state["scenes"] if "a.jpg" in scene["photos"])
     code, _, _ = req("POST", f"/api/projects/{pid}/scenes/skip", {"scene_id": skipped_scene})
     assert code == 200
+    _, skipped_state, _ = req("GET", f"/api/projects/{pid}")
+    assert skipped_state["confirmed_reference_count"] == 0
 
     code, error, _ = req("POST", f"/api/projects/{pid}/apply")
     assert code == 422

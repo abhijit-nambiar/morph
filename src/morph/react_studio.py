@@ -746,6 +746,7 @@ class ProjectSession:
             p = self._project
             confirmed = set(self.meta.get("confirmed_references", []))
             skipped_scenes = list(self.meta.get("skipped_scenes", []))
+            skipped_scene_set = set(skipped_scenes)
             scenes_data = None
             photos_data: dict[str, dict] = {}
             references_data: dict[str, dict] = {}
@@ -795,7 +796,9 @@ class ProjectSession:
                 "scenes": scenes_data,
                 "photos": photos_data,
                 "references": references_data,
-                "confirmed_reference_count": sum(1 for r in references_data.values() if r["confirmed"]),
+                "confirmed_reference_count": sum(
+                    1 for r in references_data.values() if r["confirmed"] and r["scene"] not in skipped_scene_set
+                ),
                 "skipped_scenes": skipped_scenes,
                 "export": dict(self.meta.get("export", _default_export_meta())),
                 "job": dict(self.job),
