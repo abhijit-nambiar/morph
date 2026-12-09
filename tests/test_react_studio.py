@@ -412,6 +412,18 @@ def test_import_disambiguates_same_stem_photos(api_server):
     assert Path(jpeg["photo"]["name"]).stem.lower() != Path(other["photo"]["name"]).stem.lower()
 
 
+def test_disambiguate_preserves_raw_raster_camera_pairs():
+    raw_file = Path("x.NEF")
+    stored_name = react_studio._disambiguate_name(
+        {"x.nef"},
+        "x.jpg",
+        {"x"},
+        [raw_file],
+    )
+
+    assert stored_name == "x.jpg"
+
+
 def test_remove_reference_preserves_dotted_stem_reference(api_server):
     req, wait_job, _ = api_server
     _, project, _ = req("POST", "/api/projects")

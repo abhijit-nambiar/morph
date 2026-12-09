@@ -32,7 +32,7 @@ from PIL import Image
 from . import album as album_mod
 from .album import Album
 from .export import add_grain, output_names, render_photo, verify
-from .imageio import IMAGE_SUFFIXES, load_preview, load_rgb_bytes, read_info, save_image
+from .imageio import IMAGE_SUFFIXES, is_raw, load_preview, load_rgb_bytes, read_info, save_image
 from .project import Project
 from .propagate import make_reference, propagate
 from .recipe import Recipe
@@ -72,10 +72,18 @@ def _lowercase_message(text: str) -> str:
     return text[0].lower() + text[1:]
 
 
-def _disambiguate_name(existing_lower: set[str], filename: str, existing_stems: set[str] | None = None) -> str:
+def _disambiguate_name(
+    existing_lower: set[str],
+    filename: str,
+    existing_stems: set[str] | None = None,
+    existing_files: list[Path] | None = None,
+) -> str:
     path = Path(filename)
     stem, suffix = path.stem, path.suffix
     same_name = filename.lower() in existing_lower
+    same_stem_files = [p for p in existing_files or [] if p.stem.lower() == stem.lower()]
+    if not same_name and same_stem_files and all(is_raw(p) != is_raw(path) for p in same_stem_files):
+        return filename
     if not same_name and (existing_stems is None or stem.lower() not in existing_stems):
         return filename
     idx = 2 if same_name else 1
@@ -302,7 +310,7 @@ class ProjectSession:
             existing_files = [p for p in self.originals_dir.iterdir() if p.is_file()]
             existing_lower = {p.name.lower() for p in existing_files}
             existing_stems = {p.stem.lower() for p in existing_files}
-            stored_name = _disambiguate_name(existing_lower, clean_name, existing_stems)
+            stored_name = _disambiguate_name(existing_lower, clean_name, existing_stems, existing_files)
             dest = self.originals_dir / stored_name
             tmp_file.replace(dest)
 
