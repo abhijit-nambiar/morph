@@ -53,7 +53,7 @@ On Windows, use `py -3 -m venv .venv` and `.venv\Scripts\pip.exe` for the instal
 
 ## use morph presets in chatgpt
 
-Use the hosted Morph preset Space to apply exported presets to photos. See [`space/`](space/) for the Space and [`space/gpt/instructions.md`](space/gpt/instructions.md) for ready-to-paste custom GPT instructions and setup.
+use the hosted morph preset space to apply exported presets to photos. see [`space/`](space/) for the space and [`space/gpt/instructions.md`](space/gpt/instructions.md) for ready-to-paste custom gpt instructions and setup.
 
 ## Command line
 

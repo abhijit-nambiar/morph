@@ -4,4 +4,4 @@ torchvision
 fastapi
 uvicorn
 requests
-morph @ git+https://github.com/abhijit-nambiar/morph@3bc837c4b263a1a9b40769576a9b0a552d7ca89c
+morph @ git+https://github.com/abhijit-nambiar/morph@bdd9c2fa4a382d48c9d93cd7c91abf7bd2ee153c
