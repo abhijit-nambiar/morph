@@ -45,7 +45,7 @@ const PRESET_GRADE_ZONES = ["shadows", "midtones", "highlights"];
 
 function activePresetValues(values: Record<string, number>, keys: string[]): Array<[string, number]> {
   return keys.flatMap((key) =>
-    typeof values[key] === "number" && Math.abs(values[key]) > 1e-4 ? [[key, values[key]] as [string, number]] : []
+    typeof values[key] === "number" && Math.abs(values[key]) >= 0.005 ? [[key, values[key]] as [string, number]] : []
   );
 }
 
@@ -187,6 +187,7 @@ function PresetPanel({
   }, [projectId, exportUpdatedAt]);
 
   const preset = tab === "photo" ? (selectedPhoto ? data?.photos[selectedPhoto] : undefined) : sceneId ? data?.scenes[sceneId] : undefined;
+  const scenePhotos = Number(preset?.recipe.meta.photos || 0);
   const copyJson = async () => {
     if (!preset) return;
     try {
@@ -207,7 +208,7 @@ function PresetPanel({
       : preset && "source" in preset
         ? preset.source === "reference"
           ? `from reference ${preset.reference || ""}`
-          : `average of ${Number(preset.recipe.meta.photos || 0)} photos`
+          : `average of ${scenePhotos} ${scenePhotos === 1 ? "photo" : "photos"}`
         : "";
   const target = tab === "photo" ? selectedPhoto || "" : sceneId || "";
 
@@ -253,19 +254,6 @@ function PresetPanel({
       {!loading && !loadError && preset ? (
         <>
           <p className="preset-source">{source}</p>
-          <PresetValues recipe={preset.recipe} />
-          <section className="preset-omissions">
-            <h3>not in the lightroom preset:</h3>
-            {preset.omissions.length ? (
-              <ul>
-                {preset.omissions.map((omission) => (
-                  <li key={omission}>{omission}</li>
-                ))}
-              </ul>
-            ) : (
-              <p>none</p>
-            )}
-          </section>
           <div className="preset-downloads">
             <a className="btn btn-outline btn-sm" href={presetUrl(projectId, tab, "xmp", target)} download>
               lightroom / camera raw (.xmp)
@@ -280,10 +268,23 @@ function PresetPanel({
               {copied ? "copied json" : "copy json"}
             </button>
           </div>
+          <p className="preset-note">presets are a close starting point, not a pixel match — other editors render differently.</p>
           {copyError ? <p className="preset-error">{copyError}</p> : null}
+          <PresetValues recipe={preset.recipe} />
+          <section className="preset-omissions">
+            <h3>not in the lightroom preset:</h3>
+            {preset.omissions.length ? (
+              <ul>
+                {preset.omissions.map((omission) => (
+                  <li key={omission}>{omission}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>none</p>
+            )}
+          </section>
         </>
       ) : null}
-      <p className="preset-note">presets are a close starting point, not a pixel match — other editors render differently.</p>
     </aside>
   );
 }
