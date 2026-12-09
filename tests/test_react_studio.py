@@ -327,6 +327,26 @@ def test_apply_excludes_references_from_skipped_scenes(api_server, monkeypatch):
     assert used_references == ["b.jpg"]
 
 
+def test_recovery_clears_zip_ready_when_archive_is_missing(api_server):
+    req, _, data_dir = api_server
+    _, project, _ = req("POST", "/api/projects")
+    meta_path = data_dir / project["id"] / "studio_meta.json"
+    meta = json.loads(meta_path.read_text())
+    meta["export"] = {
+        **react_studio._default_export_meta(),
+        "status": "complete",
+        "zip_ready": True,
+        "zip_bytes": 123,
+    }
+    meta_path.write_text(json.dumps(meta))
+
+    restarted = react_studio.Workspace(data_dir).get_project(project["id"])
+
+    assert restarted.meta["export"]["zip_ready"] is False
+    assert restarted.meta["export"]["status"] == "failed"
+    assert restarted.meta["export"]["error"] == "previous export was interrupted; please run this step again"
+
+
 def test_loopback_security(api_server):
     req, _, _ = api_server
     code, _, _ = req("GET", "/api/health", headers={"Host": "evil.example"})

@@ -220,6 +220,7 @@ class ProjectSession:
         tmp.replace(self.meta_path)
 
     def _load_job(self) -> dict:
+        job = None
         if self.job_path.exists():
             try:
                 job = json.loads(self.job_path.read_text())
@@ -232,9 +233,19 @@ class ProjectSession:
                         "error": "previous job was interrupted; please run this step again",
                     }
                     self._save_job(job)
-                return job
             except Exception:  # noqa: BLE001
                 pass
+        export = self.meta.get("export", _default_export_meta())
+        if export.get("zip_ready") and not self.zip_path.is_file():
+            self.meta["export"] = {
+                **_default_export_meta(),
+                "status": "failed",
+                "error": "previous export was interrupted; please run this step again",
+                "updated_at": _now_iso(),
+            }
+            self._save_meta()
+        if job is not None:
+            return job
         return {"state": "idle", "kind": None, "stage": None, "stage_label": "", "i": 0, "n": 0, "indeterminate": False}
 
     def _save_job(self, job: dict) -> None:
