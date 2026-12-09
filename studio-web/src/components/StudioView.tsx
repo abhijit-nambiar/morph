@@ -4,9 +4,12 @@ import {
   createProject,
   exportZipUrl,
   getJob,
+  getPresets,
   getProject,
   getSupportedFormats,
   mediaUrl,
+  presetUrl,
+  presetsZipUrl,
   removeReference,
   setSceneSkipped,
   startAnalyze,
@@ -14,7 +17,7 @@ import {
   uploadPhoto,
   uploadReference,
 } from "../api";
-import type { JobState, ProjectState, SceneInfo } from "../types";
+import type { JobState, PresetData, ProjectState, RecipeJson, SceneInfo } from "../types";
 
 export type StudioStep = "import" | "group" | "references" | "review" | "download";
 
@@ -30,6 +33,260 @@ interface StudioViewProps {
   projectId: string | null;
   onProjectChange: (projectId: string) => void;
   onGoLanding: () => void;
+}
+
+const PRESET_LIGHT_KEYS = ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"];
+const PRESET_COLOUR_KEYS = ["temperature", "tint", "saturation", "vibrance", "hue"];
+const PRESET_CURVE_KEYS = ["curve_shadows", "curve_darks", "curve_lights", "curve_highlights"];
+const PRESET_DETAIL_KEYS = ["dehaze", "clarity", "texture", "noise_reduction"];
+const PRESET_EFFECT_KEYS = ["sharpen", "grain", "vignette"];
+const PRESET_HSL_BANDS = ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"];
+const PRESET_GRADE_ZONES = ["shadows", "midtones", "highlights"];
+
+function activePresetValues(values: Record<string, number>, keys: string[]): Array<[string, number]> {
+  return keys.flatMap((key) =>
+    typeof values[key] === "number" && Math.abs(values[key]) >= 0.005 ? [[key, values[key]] as [string, number]] : []
+  );
+}
+
+function PresetRows({ values }: { values: Array<[string, number]> }) {
+  if (!values.length) return null;
+  return (
+    <dl className="preset-value-list">
+      {values.map(([key, value]) => (
+        <div key={key}>
+          <dt>{key.replaceAll("_", " ")}</dt>
+          <dd>
+            {value >= 0 ? "+" : ""}
+            {value.toFixed(2)}
+            {key === "exposure" ? " ev" : ""}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function PresetValues({ recipe }: { recipe: RecipeJson }) {
+  const global = recipe.global;
+  const groups: Array<[string, string[]]> = [
+    ["light", PRESET_LIGHT_KEYS],
+    ["colour", PRESET_COLOUR_KEYS],
+    ["curve", PRESET_CURVE_KEYS],
+    ["detail", PRESET_DETAIL_KEYS],
+    ["effects", PRESET_EFFECT_KEYS],
+  ];
+  const hsl = PRESET_HSL_BANDS.map((band) => ({
+    band,
+    values: activePresetValues(global, [`hsl_${band}_hue`, `hsl_${band}_sat`, `hsl_${band}_lum`]).map(
+      ([key, value]) => [key.slice(`hsl_${band}_`.length), value] as [string, number]
+    ),
+  })).filter((group) => group.values.length);
+  const grading = PRESET_GRADE_ZONES.map((zone) => ({
+    zone,
+    values: activePresetValues(global, [`grade_${zone}_x`, `grade_${zone}_y`]).map(([key, value]) => [
+      key.slice(`grade_${zone}_`.length),
+      value,
+    ] as [string, number]),
+  })).filter((group) => group.values.length);
+  const regions = Object.entries(recipe.local)
+    .map(([region, values]) => ({
+      region,
+      values: activePresetValues(values, Object.keys(values)),
+    }))
+    .filter((group) => group.values.length)
+    .sort((a, b) => a.region.localeCompare(b.region));
+
+  return (
+    <div className="preset-values">
+      {groups.map(([title, keys]) => {
+        const values = activePresetValues(global, keys);
+        return values.length ? (
+          <section className="preset-value-group" key={title}>
+            <h3>{title}</h3>
+            <PresetRows values={values} />
+          </section>
+        ) : null;
+      })}
+      {hsl.length ? (
+        <section className="preset-value-group">
+          <h3>hsl</h3>
+          {hsl.map((group) => (
+            <div className="preset-subgroup" key={group.band}>
+              <h4>{group.band}</h4>
+              <PresetRows values={group.values} />
+            </div>
+          ))}
+        </section>
+      ) : null}
+      {grading.length ? (
+        <section className="preset-value-group">
+          <h3>colour grading</h3>
+          {grading.map((group) => (
+            <div className="preset-subgroup" key={group.zone}>
+              <h4>{group.zone}</h4>
+              <PresetRows values={group.values} />
+            </div>
+          ))}
+        </section>
+      ) : null}
+      {regions.length ? (
+        <section className="preset-value-group">
+          <h3>regions</h3>
+          {regions.map((group) => (
+            <div className="preset-subgroup" key={group.region}>
+              <h4>{group.region}</h4>
+              <PresetRows values={group.values} />
+            </div>
+          ))}
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function PresetPanel({
+  projectId,
+  selectedPhoto,
+  sceneId,
+  exportUpdatedAt,
+  onClose,
+}: {
+  projectId: string;
+  selectedPhoto: string | null;
+  sceneId: string | null;
+  exportUpdatedAt: string | null;
+  onClose: () => void;
+}) {
+  const [data, setData] = useState<PresetData | null>(null);
+  const [tab, setTab] = useState<"photo" | "scene">("photo");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setData(null);
+    setLoading(true);
+    setLoadError(null);
+    setCopyError(null);
+    getPresets(projectId)
+      .then((next) => {
+        if (!cancelled) setData(next);
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "could not load presets");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, exportUpdatedAt]);
+
+  const preset = tab === "photo" ? (selectedPhoto ? data?.photos[selectedPhoto] : undefined) : sceneId ? data?.scenes[sceneId] : undefined;
+  const scenePhotos = Number(preset?.recipe.meta.photos || 0);
+  const copyJson = async () => {
+    if (!preset) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(preset.recipe, null, 2));
+      setCopied(true);
+      setCopyError(null);
+    } catch {
+      setCopyError("could not copy preset json");
+    }
+  };
+  const source =
+    tab === "photo"
+      ? preset && "role" in preset
+        ? preset.role === "reference"
+          ? "reference edit"
+          : "adapted from your references"
+        : ""
+      : preset && "source" in preset
+        ? preset.source === "reference"
+          ? `from reference ${preset.reference || ""}`
+          : `average of ${scenePhotos} ${scenePhotos === 1 ? "photo" : "photos"}`
+        : "";
+  const target = tab === "photo" ? selectedPhoto || "" : sceneId || "";
+
+  return (
+    <aside className="preset-panel" aria-label="preset panel">
+      <div className="preset-panel-head">
+        <h2>preset</h2>
+        <button type="button" className="btn btn-ghost btn-sm" aria-label="close preset panel" onClick={onClose}>
+          close
+        </button>
+      </div>
+      <div className="filter-pills preset-tabs" role="tablist" aria-label="preset target">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "photo"}
+          className={`pill${tab === "photo" ? " active" : ""}`}
+          onClick={() => {
+            setTab("photo");
+            setCopied(false);
+            setCopyError(null);
+          }}
+        >
+          this photo
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "scene"}
+          className={`pill${tab === "scene" ? " active" : ""}`}
+          onClick={() => {
+            setTab("scene");
+            setCopied(false);
+            setCopyError(null);
+          }}
+        >
+          this scene
+        </button>
+      </div>
+      {loading ? <p className="preset-muted">loading presets...</p> : null}
+      {!loading && loadError ? <div className="alert alert-error">{loadError}</div> : null}
+      {!loading && !loadError && !preset ? <p className="preset-muted">no preset is available for this selection.</p> : null}
+      {!loading && !loadError && preset ? (
+        <>
+          <p className="preset-source">{source}</p>
+          <div className="preset-downloads">
+            <a className="btn btn-outline btn-sm" href={presetUrl(projectId, tab, "xmp", target)} download>
+              lightroom / camera raw (.xmp)
+            </a>
+            <a className="btn btn-outline btn-sm" href={presetUrl(projectId, tab, "cube", target)} download>
+              lut (.cube)
+            </a>
+            <a className="btn btn-outline btn-sm" href={presetUrl(projectId, tab, "json", target)} download>
+              morph json
+            </a>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => void copyJson()}>
+              {copied ? "copied json" : "copy json"}
+            </button>
+          </div>
+          <p className="preset-note">presets are a close starting point, not a pixel match — other editors render differently.</p>
+          {copyError ? <p className="preset-error">{copyError}</p> : null}
+          <PresetValues recipe={preset.recipe} />
+          <section className="preset-omissions">
+            <h3>not in the lightroom preset:</h3>
+            {preset.omissions.length ? (
+              <ul>
+                {preset.omissions.map((omission) => (
+                  <li key={omission}>{omission}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>none</p>
+            )}
+          </section>
+        </>
+      ) : null}
+    </aside>
+  );
 }
 
 function formatBytes(bytes: number): string {
@@ -88,6 +345,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
   const [sceneFilter, setSceneFilter] = useState<string>("all");
   const [selectedReviewPhoto, setSelectedReviewPhoto] = useState<string | null>(null);
   const [reviewMode, setReviewMode] = useState<"side" | "original" | "edited">("side");
+  const [presetPanelOpen, setPresetPanelOpen] = useState(false);
 
   const initDoneRef = useRef<string | null>(null);
   const createInFlightRef = useRef<Promise<ProjectState> | null>(null);
@@ -988,6 +1246,11 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                       download zip
                     </button>
                   ) : null}
+                  {project.export.zip_ready ? (
+                    <a className="btn btn-outline btn-sm" href={presetsZipUrl(project.id)} download>
+                      download all presets
+                    </a>
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -1063,8 +1326,18 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                       edited
                     </button>
                   </div>
+                  <button
+                    type="button"
+                    className={`btn btn-outline btn-sm preset-toolbar-button${presetPanelOpen ? " active" : ""}`}
+                    aria-pressed={presetPanelOpen}
+                    onClick={() => setPresetPanelOpen((open) => !open)}
+                  >
+                    preset
+                  </button>
                 </div>
 
+                <div className={`preset-layout${presetPanelOpen ? " preset-layout-open" : ""}`}>
+                  <div className="preset-layout-main">
                 {selectedReviewPhoto ? (
                   <div className="review-stage">
                     <div className="photo-meta">
@@ -1172,6 +1445,17 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                       </button>
                     );
                   })}
+                </div>
+                  </div>
+                  {presetPanelOpen ? (
+                    <PresetPanel
+                      projectId={project.id}
+                      selectedPhoto={selectedReviewPhoto}
+                      sceneId={selectedReviewPhoto ? project.photos[selectedReviewPhoto]?.scene || null : null}
+                      exportUpdatedAt={project.export.updated_at}
+                      onClose={() => setPresetPanelOpen(false)}
+                    />
+                  ) : null}
                 </div>
 
                 <div className="footer-bar">

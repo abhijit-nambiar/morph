@@ -93,6 +93,37 @@ export interface ProjectState {
   job: JobState;
 }
 
+export interface RecipeJson {
+  global: Record<string, number>;
+  local: Record<string, Record<string, number>>;
+  meta: {
+    role?: string;
+    photos?: number;
+    [key: string]: unknown;
+  };
+}
+
+export interface PhotoPreset {
+  scene: string;
+  role: "reference" | "propagated";
+  summary: string[];
+  omissions: string[];
+  recipe: RecipeJson;
+}
+
+export interface ScenePreset {
+  source: "reference" | "average";
+  reference: string | null;
+  summary: string[];
+  omissions: string[];
+  recipe: RecipeJson;
+}
+
+export interface PresetData {
+  photos: Record<string, PhotoPreset>;
+  scenes: Record<string, ScenePreset>;
+}
+
 export interface ProjectSummary {
   id: string;
   created_at: string;
