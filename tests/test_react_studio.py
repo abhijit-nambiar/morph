@@ -79,7 +79,7 @@ def api_server(tmp_path, fake_models):
     srv.shutdown()
 
 
-def test_full_react_studio_backend_flow(api_server):
+def test_full_react_studio_backend_flow(api_server, monkeypatch, capsys):
     req, wait_job, data_dir = api_server
 
     code, health, _ = req("GET", "/api/health")
@@ -141,13 +141,21 @@ def test_full_react_studio_backend_flow(api_server):
     assert c == 422 and "confirm at least one reference" in err["error"]
 
     # Upload a corrupt reference edit -> 422
-    c, err, _ = req(
-        "POST",
-        f"/api/projects/{pid}/references",
-        b"broken-bytes",
-        {"X-Photo-Name": "DSC_001.jpg", "X-Filename": "BadEdit.jpg"},
-    )
-    assert c == 422 and "BadEdit.jpg" in err["error"]
+    def fail_decode(*_args):
+        raise OSError("could not read /tmp/upload.jpg")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(react_studio, "load_rgb_bytes", fail_decode)
+        c, err, _ = req(
+            "POST",
+            f"/api/projects/{pid}/references",
+            b"broken-bytes",
+            {"X-Photo-Name": "DSC_001.jpg", "X-Filename": "BadEdit.jpg"},
+        )
+    message = err["error"]
+    assert c == 422 and message == "could not decode BadEdit.jpg: unsupported or corrupt image file"
+    assert "/tmp" not in message
+    assert "could not read /tmp/upload.jpg" in capsys.readouterr().err
 
     # Upload valid reference edit for DSC_001.jpg
     edit1 = _warm_edit(img1)

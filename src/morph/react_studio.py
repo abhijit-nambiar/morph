@@ -388,7 +388,7 @@ class ProjectSession:
                 )
             except Exception as e:  # noqa: BLE001
                 sys.stderr.write(traceback.format_exc())
-                self._set_job(state="error", indeterminate=False, error=_lowercase_message(str(e)))
+                self._set_job(state="error", indeterminate=False, error="could not analyze album")
 
     # ---- references & scene skipping ----------------------------------------------------------
     def upload_reference(self, photo_name: str, edit_filename: str, data: bytes) -> dict:
@@ -398,7 +398,8 @@ class ProjectSession:
         try:
             target = load_rgb_bytes(data, clean_edit)
         except Exception as e:  # noqa: BLE001
-            raise ValueError(f"could not decode {clean_edit}: {_lowercase_message(str(e))}") from e
+            sys.stderr.write(traceback.format_exc())
+            raise ValueError(f"could not decode {clean_edit}: unsupported or corrupt image file") from e
 
         with self.lock:
             project = self._ensure_project()
@@ -623,7 +624,7 @@ class ProjectSession:
                     )
             except Exception as e:  # noqa: BLE001
                 sys.stderr.write(traceback.format_exc())
-                msg = _lowercase_message(str(e))
+                msg = "could not complete export"
                 with self.lock:
                     self.meta["export"] = {
                         **_default_export_meta(),
@@ -859,15 +860,17 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
         return json.loads(raw) if raw else {}
 
     def _fail(self, e: Exception):
-        if isinstance(e, (KeyError, FileNotFoundError)):
-            msg = str(e.args[0]) if isinstance(e, KeyError) and e.args else str(e)
+        if isinstance(e, KeyError):
+            msg = str(e.args[0]) if e.args else str(e)
             return self._json({"error": _lowercase_message(msg)}, 404)
+        if isinstance(e, FileNotFoundError):
+            return self._json({"error": "file not found"}, 404)
         if isinstance(e, (ValueError, json.JSONDecodeError)):
             return self._json({"error": _lowercase_message(str(e))}, 422)
         if isinstance(e, RuntimeError):
             return self._json({"error": _lowercase_message(str(e))}, 409)
         sys.stderr.write(traceback.format_exc())
-        return self._json({"error": "internal server error: " + _lowercase_message(str(e))}, 500)
+        return self._json({"error": "internal server error"}, 500)
 
     def do_GET(self):
         if not self._trusted():

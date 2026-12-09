@@ -90,6 +90,8 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
   const [reviewMode, setReviewMode] = useState<"side" | "original" | "edited">("side");
 
   const initDoneRef = useRef<string | null>(null);
+  const createInFlightRef = useRef<Promise<ProjectState> | null>(null);
+  const createOnce = () => (createInFlightRef.current ??= createProject());
 
   const pickDefaultReviewPhoto = useCallback((st: ProjectState): string | null => {
     const names = Object.keys(st.photos);
@@ -146,7 +148,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
           syncStepFromState(st, true);
           return;
         }
-        const created = await createProject();
+        const created = await createOnce();
         if (cancelled) return;
         initDoneRef.current = created.id;
         setProject(created);
@@ -155,7 +157,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
       } catch {
         // Stored project id may no longer exist; create a fresh empty project
         try {
-          const created = await createProject();
+          const created = await createOnce();
           if (cancelled) return;
           initDoneRef.current = created.id;
           setProject(created);
