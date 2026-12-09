@@ -78,6 +78,13 @@ def _add_confirmed_reference(req, pid, name, data):
     assert code == 200 and result["confirmed"]
 
 
+def test_attachment_disposition_removes_control_characters():
+    handler = object.__new__(react_studio.ReactStudioHandler)
+    header = handler._attachment_disposition("portrait\r\nX-Test: 1.jpg")
+    assert "\r" not in header and "\n" not in header
+    assert "%0D%0A" in header
+
+
 def test_preset_routes_and_archive(api_server, monkeypatch):
     req, wait_job, _ = api_server
     pid, photos = _two_scene_album(req, wait_job, monkeypatch)

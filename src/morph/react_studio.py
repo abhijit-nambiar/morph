@@ -1000,7 +1000,8 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _attachment_disposition(self, filename: str) -> str:
-        fallback = filename.encode("ascii", "ignore").decode("ascii").replace("\\", "\\\\").replace('"', '\\"')
+        clean = "".join(char for char in filename if ord(char) >= 32 and ord(char) != 127)
+        fallback = clean.encode("ascii", "ignore").decode("ascii").replace("\\", "\\\\").replace('"', '\\"')
         return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
     def _json(self, obj, code: int = 200):
