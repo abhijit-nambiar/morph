@@ -13,7 +13,7 @@ Editing uses 32-bit floating-point sRGB. Embedded RGB profiles (including AdobeR
 
 ## Showcase presentation
 
-* **View online:** [abhijit-nambiar.github.io/morph/presentation](https://abhijit-nambiar.github.io/morph/presentation/)
+* **View online:** [open the slides in your browser](https://raw.githack.com/abhijit-nambiar/morph/main/docs/presentation/morph-showcase.html)
 * **Offline:** download [`docs/presentation/morph-showcase.html`](docs/presentation/morph-showcase.html), a single self-contained file that opens in any browser.
 
 Use the arrow keys to move between slides. Press `S` to open the speaker notes. The source files are in [`docs/presentation/`](docs/presentation/). After editing `index.html`, run `python3 docs/presentation/build_standalone.py` to rebuild the single-file version.
