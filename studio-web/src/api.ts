@@ -1,4 +1,4 @@
-import type { JobState, ProjectState, ProjectSummary } from "./types";
+import type { JobState, PresetData, ProjectState, ProjectSummary } from "./types";
 
 async function parseJson<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({ error: "unexpected server response" }));
@@ -132,4 +132,22 @@ export function mediaUrl(
 
 export function exportZipUrl(projectId: string): string {
   return `/api/projects/${encodeURIComponent(projectId)}/export.zip`;
+}
+
+export async function getPresets(projectId: string): Promise<PresetData> {
+  const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/presets`);
+  return parseJson<PresetData>(res);
+}
+
+export function presetUrl(
+  projectId: string,
+  kind: "photo" | "scene",
+  fmt: "json" | "xmp" | "cube",
+  target: string
+): string {
+  return `/api/projects/${encodeURIComponent(projectId)}/presets/${kind}/${fmt}/${encodeURIComponent(target)}`;
+}
+
+export function presetsZipUrl(projectId: string): string {
+  return `/api/projects/${encodeURIComponent(projectId)}/presets.zip`;
 }
