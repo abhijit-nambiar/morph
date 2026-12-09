@@ -1,0 +1,37 @@
+{
+  "reference": {
+    "photo": "DSC_0906-4.jpg",
+    "scene": "scene-03"
+  },
+  "propagated": {
+    "photo": "DSC_0901-1.jpg",
+    "scene": "scene-01"
+  },
+  "scenes": [
+    {
+      "id": "scene-01",
+      "photos": [
+        "DSC_0901-1.jpg"
+      ],
+      "representative": "DSC_0901-1.jpg",
+      "label": ""
+    },
+    {
+      "id": "scene-02",
+      "photos": [
+        "DSC_0904-2.jpg",
+        "DSC_0905-3.jpg"
+      ],
+      "representative": "DSC_0905-3.jpg",
+      "label": ""
+    },
+    {
+      "id": "scene-03",
+      "photos": [
+        "DSC_0906-4.jpg"
+      ],
+      "representative": "DSC_0906-4.jpg",
+      "label": ""
+    }
+  ]
+}
