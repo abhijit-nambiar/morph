@@ -51,6 +51,10 @@ On Windows, use `py -3 -m venv .venv` and `.venv\Scripts\pip.exe` for the instal
 - Project folders under `runs/react-studio/` hold copies of your uploads and exports; delete them when you no longer need them.
 - The API only accepts requests from loopback (`127.0.0.1`/`localhost`); it is not meant to be exposed on a network.
 
+## use morph presets in chatgpt
+
+Use the hosted Morph preset Space to apply exported presets to photos. See [`space/`](space/) for the Space and [`space/gpt/instructions.md`](space/gpt/instructions.md) for ready-to-paste custom GPT instructions and setup.
+
 ## Command line
 
 The same engine is available from the terminal after the Python install above (activate it with `. .venv/bin/activate`). The original Python web UI is still available as `morph studio`.

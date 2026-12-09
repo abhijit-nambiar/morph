@@ -1,0 +1,76 @@
+openapi: 3.1.0
+info:
+  title: morph preset
+  version: 1.0.0
+servers:
+  - url: https://saniab27-morph-preset.hf.space
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+security:
+  - bearer: []
+paths:
+  /api/apply:
+    post:
+      operationId: applyPreset
+      summary: apply a morph preset to attached photos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                openaiFileIdRefs:
+                  type: array
+                  items:
+                    type: string
+                preset:
+                  type: object
+                  additionalProperties: true
+                  description: morph preset json, if the user pasted it instead of attaching a file
+              required:
+                - openaiFileIdRefs
+      responses:
+        "200":
+          description: edited photos and applied preset summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  openaiFileResponse:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        mime_type:
+                          type: string
+                        content:
+                          type: string
+                          format: byte
+                      required:
+                        - name
+                        - mime_type
+                        - content
+                  applied:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        summary:
+                          type: array
+                          items:
+                            type: string
+                      required:
+                        - name
+                        - summary
+                required:
+                  - openaiFileResponse
+                  - applied
