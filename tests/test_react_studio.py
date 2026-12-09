@@ -267,3 +267,21 @@ def test_media_rejects_unimported_and_traversal_names(api_server):
 
     code, _, _ = req("GET", f"/api/projects/{pid}/media/orig/unknown.jpg")
     assert code == 404
+
+
+def test_import_after_analysis_is_rejected(api_server):
+    req, wait_job, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    req("POST", f"/api/projects/{pid}/photos", _make_jpeg((45, 55, 70)), {"X-Filename": "photo.jpg"})
+    req("POST", f"/api/projects/{pid}/analyze")
+    assert wait_job(pid, "analyze")["state"] == "done"
+
+    code, error, _ = req(
+        "POST",
+        f"/api/projects/{pid}/photos",
+        _make_jpeg((55, 65, 80)),
+        {"X-Filename": "late.jpg"},
+    )
+    assert code == 409
+    assert error["error"] == "this album is already grouped. start a new album to add more photos."

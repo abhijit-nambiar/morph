@@ -260,6 +260,10 @@ class ProjectSession:
     # ---- import -------------------------------------------------------------------------------
     def import_photo(self, raw_filename: str, data: bytes) -> dict:
         with self.lock:
+            if (
+                self.job.get("kind") == "analyze" and self.job.get("state") in {"running", "done"}
+            ) or self._project is not None or (self.root / "project.json").exists():
+                raise RuntimeError("this album is already grouped. start a new album to add more photos.")
             if self.job.get("state") == "running":
                 raise RuntimeError("wait for the current job to finish before importing more photos")
             clean_name = _safe_filename(raw_filename)
