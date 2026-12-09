@@ -52,9 +52,10 @@ def _two_scene_album(req, wait_job, monkeypatch):
     )
     _, project, _ = req("POST", "/api/projects")
     pid = project["id"]
+    same_photo = _make_jpeg((45, 55, 70))
     photos = {
-        "a.jpg": _make_jpeg((45, 55, 70)),
-        "b.jpg": _make_jpeg((195, 185, 160)),
+        "a.jpg": same_photo,
+        "b.jpg": same_photo,
     }
     for name, data in photos.items():
         code, _, _ = req("POST", f"/api/projects/{pid}/photos", data, {"X-Filename": name})
@@ -65,13 +66,13 @@ def _two_scene_album(req, wait_job, monkeypatch):
 
 
 def _add_confirmed_reference(req, pid, name, data):
-    code, _, _ = req(
+    code, result, _ = req(
         "POST",
         f"/api/projects/{pid}/references",
         _warm_edit(data),
         {"X-Photo-Name": name, "X-Filename": f"{name}.edit.jpg"},
     )
-    assert code == 200
+    assert code == 200, result
     code, result, _ = req("POST", f"/api/projects/{pid}/references/confirm", {"photo": name})
     assert code == 200 and result["confirmed"]
 
@@ -210,7 +211,8 @@ def test_full_react_studio_backend_flow(api_server, monkeypatch, capsys):
 
     # Skip another scene if multiple scenes exist
     if len(st["scenes"]) > 1:
-        other_scene = st["scenes"][1]["id"]
+        reference_scene = st["photos"]["DSC_001.jpg"]["scene"]
+        other_scene = next(scene["id"] for scene in st["scenes"] if scene["id"] != reference_scene)
         c, sk, _ = req("POST", f"/api/projects/{pid}/scenes/skip", {"scene_id": other_scene, "skipped": True})
         assert c == 200 and other_scene in sk["skipped_scenes"]
 
