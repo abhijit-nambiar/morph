@@ -196,6 +196,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
 
   // Poll active background job (and resume cleanly after refresh)
   const isJobRunning = project?.job.state === "running";
+  const isGrouped = Boolean(project?.analyzed || project?.scenes?.length);
   const activeProjectId = project?.id || null;
 
   useEffect(() => {
@@ -505,7 +506,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={Boolean(uploading)}
+                  disabled={Boolean(uploading) || isJobRunning || isGrouped}
                   onClick={() => folderInputRef.current?.click()}
                 >
                   choose album
@@ -513,12 +514,17 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                 <button
                   type="button"
                   className="btn btn-outline"
-                  disabled={Boolean(uploading)}
+                  disabled={Boolean(uploading) || isJobRunning || isGrouped}
                   onClick={() => filesInputRef.current?.click()}
                 >
                   select photos
                 </button>
               </div>
+              {isGrouped ? (
+                <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
+                  this album is already grouped. start a new album to add more photos.
+                </div>
+              ) : null}
               <div style={{ fontSize: 12.5, color: "var(--subtle)" }}>
                 supports jpeg, png, tiff, webp, heic, avif, and camera raw formats decoded by morph.
               </div>
@@ -529,6 +535,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                 className="sr-only"
                 multiple
                 webkitdirectory=""
+                disabled={isGrouped || isJobRunning}
                 onChange={(e) => handleImportFiles(e.target.files)}
               />
               <input
@@ -537,6 +544,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                 className="sr-only"
                 multiple
                 accept={acceptAttr}
+                disabled={isGrouped || isJobRunning}
                 onChange={(e) => handleImportFiles(e.target.files)}
               />
             </div>

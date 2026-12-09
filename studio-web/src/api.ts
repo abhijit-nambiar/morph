@@ -48,6 +48,10 @@ export async function uploadPhoto(
     body: file,
   });
   const data = await res.json().catch(() => ({ ok: false, filename: file.name, error: "upload failed" }));
+  const isRecordedUnreadable = res.status === 422 && data?.ok === false && typeof data?.filename === "string";
+  if (!res.ok && !isRecordedUnreadable) {
+    throw new Error(typeof data?.error === "string" ? data.error : `request failed (${res.status})`);
+  }
   return data;
 }
 
