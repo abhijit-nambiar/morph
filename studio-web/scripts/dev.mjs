@@ -29,10 +29,10 @@ const apiProc = spawn(
   { cwd: repoDir, stdio: "inherit", env: { ...process.env } }
 );
 
-const viteBin = path.join(webDir, "node_modules", ".bin", process.platform === "win32" ? "vite.cmd" : "vite");
+const viteScript = path.join(webDir, "node_modules", "vite", "bin", "vite.js");
 const webProc = spawn(
-  viteBin,
-  ["--host", "127.0.0.1", "--port", webPort],
+  process.execPath,
+  [viteScript, "--host", "127.0.0.1", "--port", webPort],
   {
     cwd: webDir,
     stdio: "inherit",
