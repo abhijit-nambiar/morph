@@ -11,6 +11,13 @@ Morph then reverse-engineers each reference into a deterministic recipe of Light
 
 Editing uses 32-bit floating-point sRGB. Embedded RGB profiles (including AdobeRGB, Display P3 and ProPhoto) are converted into that working space without reducing high-bit inputs to 8 bits. Exports convert back into the source profile; RAW exports use sRGB. Colours outside the sRGB gamut are clipped on import, so a wide-gamut output profile does not restore those colours. TIFF exports retain 16-bit precision within this working gamut.
 
+## Showcase presentation
+
+* **View online:** [open the slides in your browser](https://raw.githack.com/abhijit-nambiar/morph/main/docs/presentation/morph-showcase.html)
+* **Offline:** download [`docs/presentation/morph-showcase.html`](docs/presentation/morph-showcase.html), a single self-contained file that opens in any browser.
+
+Use the arrow keys to move between slides. Press `S` to open the speaker notes. The source files are in [`docs/presentation/`](docs/presentation/). After editing `index.html`, run `python3 docs/presentation/build_standalone.py` to rebuild the single-file version.
+
 ## Run Morph on your machine
 
 Morph runs locally as a browser app: a React + Vite frontend (`studio-web/`) talking to the Python Morph engine on `127.0.0.1`. Your photos never leave your machine, and originals are never modified.
