@@ -1,0 +1,256 @@
+import io
+import json
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from morph import react_studio
+
+
+def _make_jpeg(color: tuple[int, int, int], size=(120, 90), accent: tuple[int, int, int] = (220, 180, 140)) -> bytes:
+    arr = np.zeros((size[1], size[0], 3), dtype=np.uint8)
+    arr[:, :] = color
+    arr[20:70, 30:90] = accent
+    # Add mild texture so structure_ncc / edge_f1 checks are well-defined.
+    yy, xx = np.mgrid[0 : size[1], 0 : size[0]]
+    pattern = ((np.sin(xx * 0.25) + np.cos(yy * 0.25)) * 12).astype(np.int16)
+    arr = np.clip(arr.astype(np.int16) + pattern[..., None], 0, 255).astype(np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(arr).save(buf, "JPEG", quality=92)
+    return buf.getvalue()
+
+
+def _warm_edit(raw_jpeg: bytes) -> bytes:
+    img = np.asarray(Image.open(io.BytesIO(raw_jpeg)).convert("RGB"), dtype=np.float32) / 255.0
+    out = img.copy()
+    out[..., 0] = np.clip(out[..., 0] * 1.15 + 0.03, 0, 1)
+    out[..., 1] = np.clip(out[..., 1] * 1.04 + 0.01, 0, 1)
+    out[..., 2] = np.clip(out[..., 2] * 0.88, 0, 1)
+    buf = io.BytesIO()
+    Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(buf, "JPEG", quality=95)
+    return buf.getvalue()
+
+
+@pytest.fixture
+def api_server(tmp_path, fake_models):
+    srv = react_studio.make_server(tmp_path / "studio-data", "127.0.0.1", 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def req(method: str, path: str, body=None, headers=None):
+        hdrs = dict(headers or {})
+        if isinstance(body, dict):
+            data = json.dumps(body).encode("utf-8")
+            hdrs.setdefault("Content-Type", "application/json")
+        else:
+            data = body
+        r = urllib.request.Request(base + path, data=data, headers=hdrs, method=method)
+        try:
+            with urllib.request.urlopen(r, timeout=60) as resp:
+                raw = resp.read()
+                ctype = resp.headers.get("Content-Type", "")
+                if ctype.startswith("application/json"):
+                    return resp.status, json.loads(raw), resp.headers
+                return resp.status, raw, resp.headers
+        except urllib.error.HTTPError as e:
+            raw = e.read()
+            try:
+                return e.code, json.loads(raw), e.headers
+            except Exception:
+                return e.code, raw, e.headers
+
+    def wait_job(pid: str, kind: str):
+        for _ in range(600):
+            _, job, _ = req("GET", f"/api/projects/{pid}/job")
+            if job.get("kind") == kind and job.get("state") != "running":
+                return job
+            time.sleep(0.05)
+        raise TimeoutError(f"job {kind} timed out")
+
+    yield req, wait_job, tmp_path / "studio-data"
+    srv.shutdown()
+
+
+def test_full_react_studio_backend_flow(api_server, monkeypatch, capsys):
+    req, wait_job, data_dir = api_server
+
+    code, health, _ = req("GET", "/api/health")
+    assert code == 200 and health["ok"] is True
+
+    # Create project
+    code, proj, _ = req("POST", "/api/projects")
+    assert code == 201
+    pid = proj["id"]
+    assert proj["imported"] == []
+    assert proj["analyzed"] is False
+
+    # Import valid JPEGs, including a duplicate filename, plus an unreadable file
+    img1 = _make_jpeg((45, 55, 70), (160, 120), (210, 175, 145))
+    img2 = _make_jpeg((50, 60, 75), (160, 120), (205, 170, 140))
+    img3 = _make_jpeg((195, 185, 160), (140, 100), (90, 120, 160))
+
+    c, r1, _ = req("POST", f"/api/projects/{pid}/photos", img1, {"X-Filename": "DSC_001.jpg"})
+    assert c == 200 and r1["ok"] is True and r1["photo"]["name"] == "DSC_001.jpg"
+
+    # Duplicate filename should be disambiguated without losing the photo
+    c, r2, _ = req("POST", f"/api/projects/{pid}/photos", img2, {"X-Filename": "DSC_001.jpg"})
+    assert c == 200 and r2["ok"] is True and r2["photo"]["name"] == "DSC_001-2.jpg"
+
+    c, r3, _ = req("POST", f"/api/projects/{pid}/photos", img3, {"X-Filename": "Bright_Room.JPG"})
+    assert c == 200 and r3["ok"] is True and r3["photo"]["name"] == "Bright_Room.JPG"
+
+    # Corrupt JPEG upload should fail with 422 and be recorded in unreadable
+    c, bad, _ = req("POST", f"/api/projects/{pid}/photos", b"not-a-jpeg", {"X-Filename": "Corrupt_File.jpg"})
+    assert c == 422 and bad["ok"] is False and bad["filename"] == "Corrupt_File.jpg"
+    assert bad["error"] == bad["error"].lower()
+
+    # Unsupported extension
+    c, bad2, _ = req("POST", f"/api/projects/{pid}/photos", b"hello", {"X-Filename": "Notes.txt"})
+    assert c == 422 and bad2["filename"] == "Notes.txt"
+
+    # Originals must remain byte-for-byte intact
+    assert (data_dir / pid / "originals" / "DSC_001.jpg").read_bytes() == img1
+    assert (data_dir / pid / "originals" / "DSC_001-2.jpg").read_bytes() == img2
+    assert (data_dir / pid / "originals" / "Bright_Room.JPG").read_bytes() == img3
+
+    # Thumbnail available immediately after import
+    c, thumb, _ = req("GET", f"/api/projects/{pid}/media/thumb/DSC_001.jpg")
+    assert c == 200 and thumb[:2] == b"\xff\xd8"
+
+    # Analyze & group
+    c, job, _ = req("POST", f"/api/projects/{pid}/analyze")
+    assert c == 200 and job["kind"] == "analyze"
+    done = wait_job(pid, "analyze")
+    assert done["state"] == "done", done
+
+    _, st, _ = req("GET", f"/api/projects/{pid}")
+    assert st["analyzed"] is True
+    assert len(st["scenes"]) >= 1
+    assert len(st["unreadable"]) == 2
+
+    # Applying without a confirmed reference should fail cleanly
+    c, err, _ = req("POST", f"/api/projects/{pid}/apply")
+    assert c == 422 and "confirm at least one reference" in err["error"]
+
+    # Upload a corrupt reference edit -> 422
+    def fail_decode(*_args):
+        raise OSError("could not read /tmp/upload.jpg")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(react_studio, "load_rgb_bytes", fail_decode)
+        c, err, _ = req(
+            "POST",
+            f"/api/projects/{pid}/references",
+            b"broken-bytes",
+            {"X-Photo-Name": "DSC_001.jpg", "X-Filename": "BadEdit.jpg"},
+        )
+    message = err["error"]
+    assert c == 422 and message == "could not decode BadEdit.jpg: unsupported or corrupt image file"
+    assert "/tmp" not in message
+    assert "could not read /tmp/upload.jpg" in capsys.readouterr().err
+
+    # Upload valid reference edit for DSC_001.jpg
+    edit1 = _warm_edit(img1)
+    c, ref_res, _ = req(
+        "POST",
+        f"/api/projects/{pid}/references",
+        edit1,
+        {"X-Photo-Name": "DSC_001.jpg", "X-Filename": "DSC_001_edit.jpg"},
+    )
+    assert c == 200 and ref_res["ok"] is True and ref_res["confirmed"] is False
+
+    # Confirm the reference pair
+    c, conf, _ = req("POST", f"/api/projects/{pid}/references/confirm", {"photo": "DSC_001.jpg"})
+    assert c == 200 and conf["confirmed"] is True
+
+    # Skip another scene if multiple scenes exist
+    if len(st["scenes"]) > 1:
+        other_scene = st["scenes"][1]["id"]
+        c, sk, _ = req("POST", f"/api/projects/{pid}/scenes/skip", {"scene_id": other_scene, "skipped": True})
+        assert c == 200 and other_scene in sk["skipped_scenes"]
+
+    # Apply & export
+    c, job, _ = req("POST", f"/api/projects/{pid}/apply")
+    assert c == 200 and job["kind"] == "apply"
+    done = wait_job(pid, "apply")
+    assert done["state"] == "done", done
+
+    _, st2, _ = req("GET", f"/api/projects/{pid}")
+    assert st2["export"]["status"] == "complete"
+    assert st2["export"]["exported_count"] == 3
+    assert st2["export"]["zip_ready"] is True
+
+    # Download ZIP and verify all 3 full-res decodable images at source dimensions
+    c, zip_bytes, headers = req("GET", f"/api/projects/{pid}/export.zip")
+    assert c == 200
+    assert "-edited.zip" in headers.get("Content-Disposition", "")
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+        names = set(zf.namelist())
+        assert len(names) == 3
+        for fname in names:
+            im = Image.open(io.BytesIO(zf.read(fname)))
+            im.load()
+            if fname.startswith("Bright_Room"):
+                assert im.size == (140, 100)
+            else:
+                assert im.size == (160, 120)
+
+    # Originals still intact after export
+    assert (data_dir / pid / "originals" / "DSC_001.jpg").read_bytes() == img1
+    assert (data_dir / pid / "originals" / "DSC_001-2.jpg").read_bytes() == img2
+    assert (data_dir / pid / "originals" / "Bright_Room.JPG").read_bytes() == img3
+
+
+def test_partial_export_distinguished(api_server, monkeypatch):
+    req, wait_job, _ = api_server
+    _, proj, _ = req("POST", "/api/projects")
+    pid = proj["id"]
+
+    img1 = _make_jpeg((50, 60, 75), (120, 90))
+    img2 = _make_jpeg((60, 70, 85), (120, 90))
+    req("POST", f"/api/projects/{pid}/photos", img1, {"X-Filename": "a.jpg"})
+    req("POST", f"/api/projects/{pid}/photos", img2, {"X-Filename": "b.jpg"})
+
+    req("POST", f"/api/projects/{pid}/analyze")
+    assert wait_job(pid, "analyze")["state"] == "done"
+
+    req("POST", f"/api/projects/{pid}/references", _warm_edit(img1), {"X-Photo-Name": "a.jpg", "X-Filename": "a_edit.jpg"})
+    req("POST", f"/api/projects/{pid}/references/confirm", {"photo": "a.jpg"})
+
+    orig_render = react_studio.render_photo
+
+    def flaky_render(album, name, recipe, max_side=None, with_grain=True):
+        if name == "b.jpg":
+            raise RuntimeError("simulated export failure")
+        return orig_render(album, name, recipe, max_side=max_side, with_grain=with_grain)
+
+    monkeypatch.setattr(react_studio, "render_photo", flaky_render)
+
+    req("POST", f"/api/projects/{pid}/apply")
+    done = wait_job(pid, "apply")
+    assert done["state"] == "done"
+
+    _, st, _ = req("GET", f"/api/projects/{pid}")
+    assert st["export"]["status"] == "partial"
+    assert st["export"]["exported_count"] == 1
+    assert st["export"]["total_count"] == 2
+    assert len(st["export"]["failed"]) == 1 and st["export"]["failed"][0]["photo"] == "b.jpg"
+
+    c, _, headers = req("GET", f"/api/projects/{pid}/export.zip")
+    assert c == 200 and "-partial.zip" in headers.get("Content-Disposition", "")
+
+
+def test_loopback_security(api_server):
+    req, _, _ = api_server
+    code, _, _ = req("GET", "/api/health", headers={"Host": "evil.example"})
+    assert code == 403
+    code, _, _ = req("GET", "/api/health", headers={"Origin": "http://evil.example"})
+    assert code == 403

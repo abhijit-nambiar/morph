@@ -1,0 +1,1225 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  confirmReference,
+  createProject,
+  exportZipUrl,
+  getJob,
+  getProject,
+  getSupportedFormats,
+  mediaUrl,
+  removeReference,
+  setSceneSkipped,
+  startAnalyze,
+  startApply,
+  uploadPhoto,
+  uploadReference,
+} from "../api";
+import type { JobState, ProjectState, SceneInfo } from "../types";
+
+export type StudioStep = "import" | "group" | "references" | "review" | "download";
+
+const STEPS: Array<{ id: StudioStep; label: string }> = [
+  { id: "import", label: "1. import" },
+  { id: "group", label: "2. group" },
+  { id: "references", label: "3. add references" },
+  { id: "review", label: "4. apply and review" },
+  { id: "download", label: "5. download" },
+];
+
+interface StudioViewProps {
+  projectId: string | null;
+  onProjectChange: (projectId: string) => void;
+  onGoLanding: () => void;
+}
+
+function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return "0 b";
+  if (bytes < 1024) return `${bytes} b`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} kb`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} mb`;
+}
+
+function JobProgressCard({ job }: { job: JobState }) {
+  const hasCount = !job.indeterminate && job.n > 0;
+  const pct = hasCount ? Math.min(100, Math.round((job.i / job.n) * 100)) : 0;
+
+  return (
+    <div className="progress-box" role="status" aria-live="polite">
+      <div className="progress-head">
+        <span className="progress-stage">{job.stage_label || "working..."}</span>
+        <span className="progress-count">
+          {hasCount ? `${job.i} of ${job.n} (${pct}%)` : "in progress"}
+        </span>
+      </div>
+      <div className="progress-track">
+        {job.indeterminate || !hasCount ? (
+          <div className="progress-fill indeterminate" />
+        ) : (
+          <div className="progress-fill" style={{ width: `${pct}%` }} />
+        )}
+      </div>
+      {job.photo ? (
+        <div style={{ fontSize: 13, color: "var(--muted)" }}>current photo: {job.photo}</div>
+      ) : null}
+    </div>
+  );
+}
+
+export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioViewProps) {
+  const [project, setProject] = useState<ProjectState | null>(null);
+  const [step, setStep] = useState<StudioStep>("import");
+  const [formats, setFormats] = useState<string[]>([]);
+  const [busyMessage, setBusyMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Import state
+  const [uploading, setUploading] = useState<{ done: number; total: number; current: string } | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const filesInputRef = useRef<HTMLInputElement | null>(null);
+
+  // References state: selected photo per scene, upload busy & per-scene errors
+  const [selectedByScene, setSelectedByScene] = useState<Record<string, string>>({});
+  const [refUploadingPhoto, setRefUploadingPhoto] = useState<string | null>(null);
+  const [refErrorByScene, setRefErrorByScene] = useState<Record<string, string>>({});
+  const [mediaVersion, setMediaVersion] = useState<number>(1);
+  const refInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  // Review state
+  const [sceneFilter, setSceneFilter] = useState<string>("all");
+  const [selectedReviewPhoto, setSelectedReviewPhoto] = useState<string | null>(null);
+  const [reviewMode, setReviewMode] = useState<"side" | "original" | "edited">("side");
+
+  const initDoneRef = useRef<string | null>(null);
+  const createInFlightRef = useRef<Promise<ProjectState> | null>(null);
+  const createOnce = () => (createInFlightRef.current ??= createProject());
+
+  const pickDefaultReviewPhoto = useCallback((st: ProjectState): string | null => {
+    const names = Object.keys(st.photos);
+    if (!names.length) return null;
+    const confirmedRefs = new Set(
+      Object.values(st.references)
+        .filter((r) => r.confirmed)
+        .map((r) => r.name)
+    );
+    // Open review on a non-reference photo when available
+    const nonRef = names.find((n) => !confirmedRefs.has(n));
+    return nonRef || names[0];
+  }, []);
+
+  const syncStepFromState = useCallback(
+    (st: ProjectState, initialLoad: boolean) => {
+      if (st.job.state === "running") {
+        if (st.job.kind === "analyze") setStep("group");
+        if (st.job.kind === "apply") setStep("review");
+        return;
+      }
+      if (!initialLoad) return;
+      if (st.export.status === "complete" || st.export.status === "partial") {
+        setStep("review");
+        setSelectedReviewPhoto(pickDefaultReviewPhoto(st));
+      } else if (st.analyzed && st.scenes && st.scenes.length > 0) {
+        setStep("references");
+      } else {
+        setStep("import");
+      }
+    },
+    [pickDefaultReviewPhoto]
+  );
+
+  // Load supported formats once
+  useEffect(() => {
+    getSupportedFormats()
+      .then(setFormats)
+      .catch(() => setFormats([".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp"]));
+  }, []);
+
+  // Load existing project or create a fresh empty project
+  useEffect(() => {
+    let cancelled = false;
+    async function loadOrCreate() {
+      setError(null);
+      try {
+        if (projectId) {
+          if (initDoneRef.current === projectId) return;
+          const st = await getProject(projectId);
+          if (cancelled) return;
+          initDoneRef.current = st.id;
+          setProject(st);
+          syncStepFromState(st, true);
+          return;
+        }
+        const created = await createOnce();
+        if (cancelled) return;
+        initDoneRef.current = created.id;
+        setProject(created);
+        setStep("import");
+        onProjectChange(created.id);
+      } catch {
+        // Stored project id may no longer exist; create a fresh empty project
+        try {
+          const created = await createOnce();
+          if (cancelled) return;
+          initDoneRef.current = created.id;
+          setProject(created);
+          setStep("import");
+          onProjectChange(created.id);
+        } catch (err) {
+          if (!cancelled) {
+            setError(err instanceof Error ? err.message : "could not connect to local morph server");
+          }
+        }
+      }
+    }
+    loadOrCreate();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, onProjectChange, syncStepFromState]);
+
+  // Keep default selected photo per scene synced to each scene's representative
+  useEffect(() => {
+    if (!project?.scenes) return;
+    setSelectedByScene((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const s of project.scenes || []) {
+        if (!next[s.id] || !s.photos.includes(next[s.id])) {
+          next[s.id] = s.representative;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [project?.scenes]);
+
+  // Poll active background job (and resume cleanly after refresh)
+  const isJobRunning = project?.job.state === "running";
+  const activeProjectId = project?.id || null;
+
+  useEffect(() => {
+    if (!activeProjectId || !isJobRunning) return;
+    let cancelled = false;
+    let timer = 0;
+
+    const poll = async () => {
+      try {
+        const job = await getJob(activeProjectId);
+        if (cancelled) return;
+        if (job.state === "running") {
+          setProject((prev) => (prev ? { ...prev, job } : prev));
+          timer = window.setTimeout(poll, 450);
+        } else {
+          const fresh = await getProject(activeProjectId);
+          if (cancelled) return;
+          setProject(fresh);
+          setMediaVersion((v) => v + 1);
+          if (job.kind === "apply" && (fresh.export.status === "complete" || fresh.export.status === "partial")) {
+            setSceneFilter("all");
+            setSelectedReviewPhoto(pickDefaultReviewPhoto(fresh));
+            setStep("review");
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          timer = window.setTimeout(poll, 1000);
+        }
+      }
+    };
+
+    timer = window.setTimeout(poll, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [activeProjectId, isJobRunning, pickDefaultReviewPhoto]);
+
+  const handleNewAlbum = async () => {
+    setError(null);
+    setBusyMessage("creating empty album...");
+    try {
+      const created = await createProject();
+      initDoneRef.current = created.id;
+      setProject(created);
+      setSelectedByScene({});
+      setRefErrorByScene({});
+      setSelectedReviewPhoto(null);
+      setSceneFilter("all");
+      setStep("import");
+      onProjectChange(created.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "could not create new album");
+    } finally {
+      setBusyMessage(null);
+    }
+  };
+
+  const handleImportFiles = async (fileList: FileList | null) => {
+    if (!project || !fileList || fileList.length === 0) return;
+    setError(null);
+    const files = Array.from(fileList).filter((f) => !f.name.startsWith("."));
+    if (files.length === 0) {
+      setError("no files were selected");
+      return;
+    }
+    setUploading({ done: 0, total: files.length, current: files[0].name });
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        setUploading({ done: i, total: files.length, current: file.name });
+        await uploadPhoto(project.id, file);
+      }
+      setUploading({ done: files.length, total: files.length, current: "" });
+      const fresh = await getProject(project.id);
+      setProject(fresh);
+      setMediaVersion((v) => v + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "upload interrupted");
+    } finally {
+      setUploading(null);
+      if (folderInputRef.current) folderInputRef.current.value = "";
+      if (filesInputRef.current) filesInputRef.current.value = "";
+    }
+  };
+
+  const handleStartAnalyze = async () => {
+    if (!project) return;
+    setError(null);
+    try {
+      const job = await startAnalyze(project.id);
+      setProject((prev) => (prev ? { ...prev, job } : prev));
+      setStep("group");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "could not start album analysis");
+    }
+  };
+
+  const handleUploadReference = async (sceneId: string, photoName: string, file: File | null) => {
+    if (!project || !file) return;
+    setRefErrorByScene((prev) => {
+      const next = { ...prev };
+      delete next[sceneId];
+      return next;
+    });
+    setRefUploadingPhoto(photoName);
+    try {
+      await uploadReference(project.id, photoName, file);
+      const fresh = await getProject(project.id);
+      setProject(fresh);
+      setMediaVersion((v) => v + 1);
+    } catch (err) {
+      setRefErrorByScene((prev) => ({
+        ...prev,
+        [sceneId]: err instanceof Error ? err.message : "could not fit reference edit",
+      }));
+    } finally {
+      setRefUploadingPhoto(null);
+      const inp = refInputRefs.current[`${sceneId}:${photoName}`];
+      if (inp) inp.value = "";
+    }
+  };
+
+  const handleConfirmReference = async (sceneId: string, photoName: string) => {
+    if (!project) return;
+    setRefErrorByScene((prev) => {
+      const next = { ...prev };
+      delete next[sceneId];
+      return next;
+    });
+    try {
+      await confirmReference(project.id, photoName);
+      const fresh = await getProject(project.id);
+      setProject(fresh);
+    } catch (err) {
+      setRefErrorByScene((prev) => ({
+        ...prev,
+        [sceneId]: err instanceof Error ? err.message : "could not confirm reference",
+      }));
+    }
+  };
+
+  const handleRemoveReference = async (sceneId: string, photoName: string) => {
+    if (!project) return;
+    try {
+      await removeReference(project.id, photoName);
+      const fresh = await getProject(project.id);
+      setProject(fresh);
+      setMediaVersion((v) => v + 1);
+    } catch (err) {
+      setRefErrorByScene((prev) => ({
+        ...prev,
+        [sceneId]: err instanceof Error ? err.message : "could not remove reference",
+      }));
+    }
+  };
+
+  const handleToggleSkipScene = async (scene: SceneInfo) => {
+    if (!project) return;
+    try {
+      await setSceneSkipped(project.id, scene.id, !scene.skipped);
+      const fresh = await getProject(project.id);
+      setProject(fresh);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "could not update scene skip state");
+    }
+  };
+
+  const handleStartApply = async () => {
+    if (!project) return;
+    setError(null);
+    try {
+      const job = await startApply(project.id);
+      setProject((prev) => (prev ? { ...prev, job } : prev));
+      setStep("review");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "could not apply edits to album");
+    }
+  };
+
+  // Filtered photos for step 4 review
+  const reviewPhotos = useMemo(() => {
+    if (!project?.scenes) return [];
+    if (sceneFilter === "all") {
+      return project.scenes.flatMap((s) => s.photos);
+    }
+    const sc = project.scenes.find((s) => s.id === sceneFilter);
+    return sc ? sc.photos : [];
+  }, [project?.scenes, sceneFilter]);
+
+  useEffect(() => {
+    if (step !== "review" || !project) return;
+    if (reviewPhotos.length === 0) return;
+    if (!selectedReviewPhoto || !reviewPhotos.includes(selectedReviewPhoto)) {
+      const confirmedRefs = new Set(
+        Object.values(project.references)
+          .filter((r) => r.confirmed)
+          .map((r) => r.name)
+      );
+      const nonRef = reviewPhotos.find((n) => !confirmedRefs.has(n));
+      setSelectedReviewPhoto(nonRef || reviewPhotos[0]);
+    }
+  }, [step, project, reviewPhotos, selectedReviewPhoto]);
+
+  const canVisitStep = (target: StudioStep): boolean => {
+    if (!project) return target === "import";
+    if (project.job.state === "running") {
+      return (project.job.kind === "analyze" && target === "group") || (project.job.kind === "apply" && target === "review");
+    }
+    if (target === "import") return true;
+    if (target === "group") return project.imported.length > 0;
+    if (target === "references") return project.analyzed && Boolean(project.scenes?.length);
+    if (target === "review") return project.confirmed_reference_count > 0 || project.export.status !== "none";
+    if (target === "download") return project.export.status !== "none";
+    return false;
+  };
+
+  const acceptAttr = formats.length ? formats.join(",") : ".jpg,.jpeg,.png,.tif,.tiff,.webp";
+
+  return (
+    <div className="page-shell">
+      <header className="topbar">
+        <button type="button" className="topbar-brand" onClick={onGoLanding}>
+          <span className="topbar-wordmark">morph</span>
+          <span className="topbar-sub">album studio</span>
+        </button>
+        <div className="topbar-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={handleNewAlbum}
+            disabled={isJobRunning || Boolean(uploading) || Boolean(busyMessage)}
+          >
+            new album
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onGoLanding}>
+            landing
+          </button>
+        </div>
+      </header>
+
+      <nav className="stepper" aria-label="album studio steps">
+        {STEPS.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className={`step-tab${step === s.id ? " active" : ""}`}
+            disabled={!canVisitStep(s.id)}
+            onClick={() => setStep(s.id)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </nav>
+
+      <main className="container">
+        {error ? <div className="alert alert-error">{error}</div> : null}
+        {busyMessage ? <div className="alert">{busyMessage}</div> : null}
+
+        {!project ? (
+          <div className="progress-box">
+            <div className="progress-head">
+              <span className="progress-stage">preparing studio workspace</span>
+            </div>
+            <div className="progress-track">
+              <div className="progress-fill indeterminate" />
+            </div>
+          </div>
+        ) : null}
+
+        {/* ---------------- STEP 1: IMPORT ---------------- */}
+        {project && step === "import" ? (
+          <section aria-label="import album">
+            <div className="section-header">
+              <div>
+                <h1 className="section-title">import your album</h1>
+                <p className="section-lead">
+                  choose a folder or select individual photos from your computer. your original files stay intact in
+                  this album&apos;s local project directory.
+                </p>
+              </div>
+              {project.imported.length > 0 ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={Boolean(uploading) || isJobRunning}
+                  onClick={handleStartAnalyze}
+                >
+                  group album ({project.imported.length})
+                </button>
+              ) : null}
+            </div>
+
+            <div className="import-drop">
+              <div style={{ fontSize: 16, fontWeight: 400 }}>
+                {project.imported.length === 0
+                  ? "start from an empty project by importing your photos"
+                  : `${project.imported.length} ${project.imported.length === 1 ? "photo" : "photos"} imported — add more or continue to grouping`}
+              </div>
+              <div className="import-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={Boolean(uploading)}
+                  onClick={() => folderInputRef.current?.click()}
+                >
+                  choose album
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  disabled={Boolean(uploading)}
+                  onClick={() => filesInputRef.current?.click()}
+                >
+                  select photos
+                </button>
+              </div>
+              <div style={{ fontSize: 12.5, color: "var(--subtle)" }}>
+                supports jpeg, png, tiff, webp, heic, avif, and camera raw formats decoded by morph.
+              </div>
+
+              <input
+                ref={folderInputRef}
+                type="file"
+                className="sr-only"
+                multiple
+                webkitdirectory=""
+                onChange={(e) => handleImportFiles(e.target.files)}
+              />
+              <input
+                ref={filesInputRef}
+                type="file"
+                className="sr-only"
+                multiple
+                accept={acceptAttr}
+                onChange={(e) => handleImportFiles(e.target.files)}
+              />
+            </div>
+
+            {uploading ? (
+              <div style={{ marginTop: 18 }}>
+                <JobProgressCard
+                  job={{
+                    state: "running",
+                    kind: null,
+                    stage: "importing",
+                    stage_label: "importing photos",
+                    i: uploading.done,
+                    n: uploading.total,
+                    photo: uploading.current,
+                    indeterminate: false,
+                  }}
+                />
+              </div>
+            ) : null}
+
+            {project.unreadable.length > 0 ? (
+              <div className="alert alert-warn" role="alert">
+                <div>
+                  {project.unreadable.length} unreadable {project.unreadable.length === 1 ? "file" : "files"} skipped:
+                </div>
+                <ul className="unreadable-list">
+                  {project.unreadable.map((u, idx) => (
+                    <li key={`${u.filename}-${idx}`}>
+                      <strong>{u.filename}</strong> — {u.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {project.imported.length > 0 ? (
+              <>
+                <div className="thumb-grid">
+                  {project.imported.map((ph) => (
+                    <div key={ph.name} className="thumb-item">
+                      <div className="thumb-frame">
+                        <img
+                          src={mediaUrl(project.id, "thumb", ph.name, mediaVersion)}
+                          alt={ph.name}
+                          loading="lazy"
+                        />
+                      </div>
+                      <span className="thumb-label" title={ph.name}>
+                        {ph.name}
+                      </span>
+                      <span className="thumb-sub">
+                        {ph.width} × {ph.height}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="footer-bar">
+                  <span style={{ fontSize: 13.5, color: "var(--muted)" }}>
+                    {project.imported.length} readable {project.imported.length === 1 ? "photo" : "photos"} ready
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={Boolean(uploading) || isJobRunning}
+                    onClick={handleStartAnalyze}
+                  >
+                    group album
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </section>
+        ) : null}
+
+        {/* ---------------- STEP 2: GROUP ---------------- */}
+        {project && step === "group" ? (
+          <section aria-label="group album">
+            <div className="section-header">
+              <div>
+                <h1 className="section-title">group by lighting and scene</h1>
+                <p className="section-lead">
+                  morph analyzes each photo locally and clusters similar lighting settings with a suggested
+                  representative.
+                </p>
+              </div>
+              {project.analyzed && !isJobRunning ? (
+                <button type="button" className="btn btn-primary" onClick={() => setStep("references")}>
+                  add references
+                </button>
+              ) : null}
+            </div>
+
+            {project.job.state === "running" && project.job.kind === "analyze" ? (
+              <JobProgressCard job={project.job} />
+            ) : null}
+
+            {project.job.state === "error" && project.job.kind === "analyze" ? (
+              <div className="alert alert-error">
+                <div>analysis failed: {project.job.error || "unexpected error"}</div>
+                <div style={{ marginTop: 12, display: "flex", gap: 10 }}>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={handleStartAnalyze}>
+                    retry analysis
+                  </button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStep("import")}>
+                    back to import
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {!project.analyzed && project.job.state !== "running" ? (
+              <div className="panel" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+                <span style={{ color: "var(--muted)", fontSize: 14 }}>
+                  {project.imported.length} imported {project.imported.length === 1 ? "photo" : "photos"} waiting for
+                  analysis.
+                </span>
+                <button type="button" className="btn btn-primary" onClick={handleStartAnalyze}>
+                  start analysis
+                </button>
+              </div>
+            ) : null}
+
+            {project.analyzed && project.scenes && project.job.state !== "running" ? (
+              <>
+                <div className="stat-row" style={{ marginBottom: 18 }}>
+                  <span>
+                    <strong>{Object.keys(project.photos).length}</strong> photos analyzed
+                  </span>
+                  <span>
+                    <strong>{project.scenes.length}</strong> {project.scenes.length === 1 ? "scene" : "scenes"} grouped
+                  </span>
+                </div>
+
+                <div className="scene-list">
+                  {project.scenes.map((sc) => (
+                    <article key={sc.id} className="scene-card">
+                      <div className="scene-card-head">
+                        <div className="scene-heading">
+                          <h3>{sc.id}</h3>
+                          <span className="scene-status">
+                            {sc.photos.length} {sc.photos.length === 1 ? "photo" : "photos"}
+                          </span>
+                          <span className="scene-status">suggested representative: {sc.representative}</span>
+                        </div>
+                      </div>
+
+                      <div className="thumb-grid" style={{ marginTop: 0 }}>
+                        {sc.photos.map((name) => (
+                          <div key={name} className="thumb-item">
+                            <div
+                              className="thumb-frame"
+                              style={name === sc.representative ? { borderColor: "#ffffff" } : undefined}
+                            >
+                              <img
+                                src={mediaUrl(project.id, "thumb", name, mediaVersion)}
+                                alt={name}
+                                loading="lazy"
+                              />
+                            </div>
+                            <span className="thumb-label" title={name}>
+                              {name}
+                            </span>
+                            {name === sc.representative ? (
+                              <span className="thumb-sub" style={{ color: "#ffffff" }}>
+                                suggested representative
+                              </span>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                <div className="footer-bar">
+                  <button type="button" className="btn btn-ghost" onClick={() => setStep("import")}>
+                    back to import
+                  </button>
+                  <button type="button" className="btn btn-primary" onClick={() => setStep("references")}>
+                    continue to references
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </section>
+        ) : null}
+
+        {/* ---------------- STEP 3: ADD REFERENCES ---------------- */}
+        {project && step === "references" && project.scenes ? (
+          <section aria-label="add references">
+            <div className="section-header">
+              <div>
+                <h1 className="section-title">add reference edits</h1>
+                <p className="section-lead">
+                  we recommend a reference per distinct lighting setting, especially for very different scenes. only one
+                  confirmed reference across the album is required — you can skip any scene or add multiple references.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={project.confirmed_reference_count < 1 || isJobRunning}
+                onClick={handleStartApply}
+              >
+                apply to album ({project.confirmed_reference_count} confirmed)
+              </button>
+            </div>
+
+            <div className="scene-list">
+              {project.scenes.map((sc) => {
+                const selectedPhoto = selectedByScene[sc.id] || sc.representative;
+                const ref = project.references[selectedPhoto];
+                const sceneRefs = sc.photos.map((p) => project.references[p]).filter(Boolean);
+                const confirmedInScene = sceneRefs.filter((r) => r.confirmed);
+                const isUploadingThis = refUploadingPhoto === selectedPhoto;
+                const sceneError = refErrorByScene[sc.id];
+
+                return (
+                  <article key={sc.id} className="scene-card">
+                    <div className="scene-card-head">
+                      <div className="scene-heading">
+                        <h3>{sc.id}</h3>
+                        <span className="scene-status">
+                          {sc.photos.length} {sc.photos.length === 1 ? "photo" : "photos"}
+                        </span>
+                        {confirmedInScene.length > 0 ? (
+                          <span className="scene-status is-ok">
+                            {confirmedInScene.length} confirmed{" "}
+                            {confirmedInScene.length === 1 ? "reference" : "references"}
+                          </span>
+                        ) : (
+                          <span className="scene-status is-muted">using edits from other scenes.</span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => handleToggleSkipScene(sc)}
+                      >
+                        {sc.skipped ? "include scene" : "skip scene"}
+                      </button>
+                    </div>
+
+                    {sc.skipped ? (
+                      <div style={{ fontSize: 13.5, color: "var(--muted)" }}>
+                        scene skipped — using edits from other scenes.
+                      </div>
+                    ) : (
+                      <>
+                        <div>
+                          <div style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 8 }}>
+                            choose any original in this scene that you have already edited (suggested:{" "}
+                            <span style={{ color: "#ffffff" }}>{sc.representative}</span>)
+                          </div>
+                          <div className="photo-picker-strip">
+                            {sc.photos.map((name) => {
+                              const pRef = project.references[name];
+                              const isSelected = name === selectedPhoto;
+                              return (
+                                <button
+                                  key={name}
+                                  type="button"
+                                  className={`picker-thumb${isSelected ? " selected" : ""}`}
+                                  onClick={() => setSelectedByScene((prev) => ({ ...prev, [sc.id]: name }))}
+                                >
+                                  <div className="picker-thumb-img">
+                                    <img
+                                      src={mediaUrl(project.id, "thumb", name, mediaVersion)}
+                                      alt={name}
+                                      loading="lazy"
+                                    />
+                                  </div>
+                                  <span className="picker-thumb-name" title={name}>
+                                    {name}
+                                  </span>
+                                  <span className="picker-thumb-tag">
+                                    {pRef?.confirmed
+                                      ? "confirmed reference"
+                                      : pRef
+                                        ? "awaiting confirmation"
+                                        : name === sc.representative
+                                          ? "suggested"
+                                          : "original"}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="ref-editor">
+                          <p className="ref-instruction">upload your edited version of this same photo.</p>
+
+                          <div className="pair-grid">
+                            <div className="photo-card">
+                              <div className="photo-box">
+                                <img
+                                  src={mediaUrl(project.id, "orig", selectedPhoto, mediaVersion)}
+                                  alt={`original ${selectedPhoto}`}
+                                />
+                              </div>
+                              <div className="photo-meta">
+                                <span>original</span>
+                                <span className="photo-filename">{selectedPhoto}</span>
+                              </div>
+                            </div>
+
+                            <div className="photo-card">
+                              {ref ? (
+                                <>
+                                  <div className="photo-box">
+                                    <img
+                                      src={mediaUrl(project.id, "ref-target", selectedPhoto, mediaVersion)}
+                                      alt={`your edit of ${selectedPhoto}`}
+                                    />
+                                  </div>
+                                  <div className="photo-meta">
+                                    <span>your edit</span>
+                                    <span className="photo-filename">{ref.edit_filename}</span>
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <div className="ref-upload-placeholder">
+                                    <span>
+                                      {isUploadingThis
+                                        ? "checking and fitting your edit..."
+                                        : "no edited version uploaded yet"}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline btn-sm"
+                                      disabled={Boolean(refUploadingPhoto)}
+                                      onClick={() => refInputRefs.current[`${sc.id}:${selectedPhoto}`]?.click()}
+                                    >
+                                      {isUploadingThis ? "fitting..." : "upload edit"}
+                                    </button>
+                                  </div>
+                                  <div className="photo-meta">
+                                    <span>your edit</span>
+                                    <span>same photo required</span>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <input
+                            ref={(el) => {
+                              refInputRefs.current[`${sc.id}:${selectedPhoto}`] = el;
+                            }}
+                            type="file"
+                            className="sr-only"
+                            accept={acceptAttr}
+                            onChange={(e) =>
+                              handleUploadReference(sc.id, selectedPhoto, e.target.files?.[0] || null)
+                            }
+                          />
+
+                          {sceneError ? (
+                            <div className="alert alert-error" style={{ marginTop: 0 }}>
+                              {sceneError}
+                            </div>
+                          ) : null}
+
+                          {ref ? (
+                            <div className="ref-actions">
+                              {!ref.confirmed ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  onClick={() => handleConfirmReference(sc.id, selectedPhoto)}
+                                >
+                                  confirm pair
+                                </button>
+                              ) : (
+                                <span style={{ fontSize: 13, color: "var(--ok)" }}>reference pair confirmed</span>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                disabled={Boolean(refUploadingPhoto)}
+                                onClick={() => refInputRefs.current[`${sc.id}:${selectedPhoto}`]?.click()}
+                              >
+                                {isUploadingThis ? "fitting..." : "replace edit"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                disabled={Boolean(refUploadingPhoto)}
+                                onClick={() => handleRemoveReference(sc.id, selectedPhoto)}
+                              >
+                                remove
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      </>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+
+            <div className="footer-bar">
+              <button type="button" className="btn btn-ghost" onClick={() => setStep("group")}>
+                back to scenes
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={project.confirmed_reference_count < 1 || isJobRunning}
+                onClick={handleStartApply}
+              >
+                apply to album ({project.confirmed_reference_count} confirmed)
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        {/* ---------------- STEP 4: APPLY AND REVIEW ---------------- */}
+        {project && step === "review" ? (
+          <section aria-label="apply and review">
+            <div className="section-header">
+              <div>
+                <h1 className="section-title">apply and review</h1>
+                <p className="section-lead">
+                  compare original and edited photos across scenes. you can revise references and rerun anytime.
+                </p>
+              </div>
+              {!isJobRunning ? (
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setStep("references")}>
+                    revise references
+                  </button>
+                  {project.export.zip_ready ? (
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setStep("download")}>
+                      download zip
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            {project.job.state === "running" && project.job.kind === "apply" ? (
+              <JobProgressCard job={project.job} />
+            ) : null}
+
+            {project.job.state === "error" && project.job.kind === "apply" ? (
+              <div className="alert alert-error">
+                <div>apply failed: {project.job.error || "unexpected error"}</div>
+                <div style={{ marginTop: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={handleStartApply}>
+                    retry apply
+                  </button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStep("references")}>
+                    revise references
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {!isJobRunning && project.export.status === "partial" ? (
+              <div className="alert alert-warn" style={{ marginBottom: 18 }}>
+                partial export: {project.export.exported_count} of {project.export.total_count} photos exported.{" "}
+                {project.export.failed.length} failed.
+              </div>
+            ) : null}
+
+            {!isJobRunning && (project.export.status === "complete" || project.export.status === "partial") && project.scenes ? (
+              <>
+                <div className="filter-bar">
+                  <div className="filter-pills" role="group" aria-label="scene filter">
+                    <button
+                      type="button"
+                      className={`pill${sceneFilter === "all" ? " active" : ""}`}
+                      onClick={() => setSceneFilter("all")}
+                    >
+                      all scenes ({Object.keys(project.photos).length})
+                    </button>
+                    {project.scenes.map((sc) => (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        className={`pill${sceneFilter === sc.id ? " active" : ""}`}
+                        onClick={() => setSceneFilter(sc.id)}
+                      >
+                        {sc.id} ({sc.photos.length})
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="filter-pills" role="group" aria-label="comparison view">
+                    <button
+                      type="button"
+                      className={`pill${reviewMode === "side" ? " active" : ""}`}
+                      onClick={() => setReviewMode("side")}
+                    >
+                      side by side
+                    </button>
+                    <button
+                      type="button"
+                      className={`pill${reviewMode === "original" ? " active" : ""}`}
+                      onClick={() => setReviewMode("original")}
+                    >
+                      original
+                    </button>
+                    <button
+                      type="button"
+                      className={`pill${reviewMode === "edited" ? " active" : ""}`}
+                      onClick={() => setReviewMode("edited")}
+                    >
+                      edited
+                    </button>
+                  </div>
+                </div>
+
+                {selectedReviewPhoto ? (
+                  <div className="review-stage">
+                    <div className="photo-meta">
+                      <span className="photo-filename">{selectedReviewPhoto}</span>
+                      <span>
+                        {project.photos[selectedReviewPhoto]?.scene || ""}
+                        {project.references[selectedReviewPhoto]?.confirmed ? " · reference" : " · propagated"}
+                      </span>
+                    </div>
+
+                    {reviewMode === "side" ? (
+                      <div className="pair-grid">
+                        <div className="photo-card">
+                          <div className="photo-box">
+                            <img
+                              src={mediaUrl(project.id, "orig", selectedReviewPhoto, mediaVersion)}
+                              alt={`original ${selectedReviewPhoto}`}
+                            />
+                          </div>
+                          <div className="photo-meta">
+                            <span>original</span>
+                          </div>
+                        </div>
+                        <div className="photo-card">
+                          <div className="photo-box">
+                            <img
+                              src={mediaUrl(project.id, "edited", selectedReviewPhoto, mediaVersion)}
+                              alt={`edited ${selectedReviewPhoto}`}
+                            />
+                          </div>
+                          <div className="photo-meta">
+                            <span>edited</span>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="photo-card">
+                        <div className="photo-box" style={{ maxHeight: 560 }}>
+                          <img
+                            src={mediaUrl(
+                              project.id,
+                              reviewMode === "original" ? "orig" : "edited",
+                              selectedReviewPhoto,
+                              mediaVersion
+                            )}
+                            alt={`${reviewMode} ${selectedReviewPhoto}`}
+                          />
+                        </div>
+                        <div className="photo-meta">
+                          <span>{reviewMode}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+
+                <div className="review-strip" aria-label="album thumbnail strip">
+                  {reviewPhotos.map((name) => {
+                    const isRef = Boolean(project.references[name]?.confirmed);
+                    const isSelected = name === selectedReviewPhoto;
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        className={`picker-thumb${isSelected ? " selected" : ""}`}
+                        onClick={() => setSelectedReviewPhoto(name)}
+                      >
+                        <div className="picker-thumb-img">
+                          <img
+                            src={mediaUrl(project.id, "edited-thumb", name, mediaVersion)}
+                            alt={name}
+                            loading="lazy"
+                          />
+                        </div>
+                        <span className="picker-thumb-name" title={name}>
+                          {name}
+                        </span>
+                        <span className="picker-thumb-tag">{isRef ? "reference" : "edited"}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="footer-bar">
+                  <button type="button" className="btn btn-outline" onClick={() => setStep("references")}>
+                    revise references &amp; rerun
+                  </button>
+                  <button type="button" className="btn btn-primary" onClick={() => setStep("download")}>
+                    continue to download
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </section>
+        ) : null}
+
+        {/* ---------------- STEP 5: DOWNLOAD ---------------- */}
+        {project && step === "download" ? (
+          <section aria-label="download album">
+            <div className="section-header">
+              <div>
+                <h1 className="section-title">download edited album</h1>
+                <p className="section-lead">
+                  full-resolution edited images packaged in a zip archive with exif metadata and color profiles
+                  preserved.
+                </p>
+              </div>
+            </div>
+
+            <div className="download-panel">
+              {project.export.status === "complete" ? (
+                <div className="alert alert-ok" style={{ marginTop: 0 }}>
+                  export complete — all {project.export.exported_count} full-resolution{" "}
+                  {project.export.exported_count === 1 ? "photo is" : "photos are"} ready to download.
+                </div>
+              ) : null}
+
+              {project.export.status === "partial" ? (
+                <div className="alert alert-warn" style={{ marginTop: 0 }}>
+                  <div>
+                    partial export — {project.export.exported_count} of {project.export.total_count} photos succeeded;{" "}
+                    {project.export.failed.length} failed.
+                  </div>
+                  <ul className="unreadable-list">
+                    {project.export.failed.map((f) => (
+                      <li key={f.photo}>
+                        <strong>{f.photo}</strong> — {f.error}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {project.export.status === "failed" || project.export.status === "none" ? (
+                <div className="alert alert-error" style={{ marginTop: 0 }}>
+                  {project.export.error || "no completed export is available yet."}
+                </div>
+              ) : null}
+
+              <div className="stat-row">
+                <span>
+                  status: <strong>{project.export.status}</strong>
+                </span>
+                <span>
+                  exported: <strong>{project.export.exported_count}</strong> / {project.export.total_count}
+                </span>
+                {project.export.zip_ready ? (
+                  <span>
+                    archive size: <strong>{formatBytes(project.export.zip_bytes)}</strong>
+                  </span>
+                ) : null}
+              </div>
+
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+                {project.export.zip_ready ? (
+                  <a className="btn btn-primary" href={exportZipUrl(project.id)} download>
+                    {project.export.status === "partial" ? "download partial zip" : "download zip"}
+                  </a>
+                ) : null}
+                <button type="button" className="btn btn-outline" onClick={() => setStep("review")}>
+                  back to review
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => setStep("references")}>
+                  revise references &amp; rerun
+                </button>
+              </div>
+            </div>
+          </section>
+        ) : null}
+      </main>
+    </div>
+  );
+}

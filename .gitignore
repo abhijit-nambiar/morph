@@ -6,3 +6,5 @@ __pycache__/
 build/
 .morph-cache/
 runs/
+studio-web/node_modules/
+studio-web/dist/

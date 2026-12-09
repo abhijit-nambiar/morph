@@ -11,14 +11,49 @@ Morph then reverse-engineers each reference into a deterministic recipe of Light
 
 Editing uses 32-bit floating-point sRGB. Embedded RGB profiles (including AdobeRGB, Display P3 and ProPhoto) are converted into that working space without reducing high-bit inputs to 8 bits. Exports convert back into the source profile; RAW exports use sRGB. Colours outside the sRGB gamut are clipped on import, so a wide-gamut output profile does not restore those colours. TIFF exports retain 16-bit precision within this working gamut.
 
-## Install
+## Run Morph on your machine
+
+Morph runs locally as a browser app: a React + Vite frontend (`studio-web/`) talking to the Python Morph engine on `127.0.0.1`. Your photos never leave your machine, and originals are never modified.
+
+**You need:** Git, [Git LFS](https://git-lfs.com/), Python 3.10+, Node.js 18+ with npm, and a browser. A GPU is not required.
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -e '.[dev]'          # CPU-only is fine; models download from Hugging Face on first run
+git clone https://github.com/abhijit-nambiar/morph.git
+cd morph
+git lfs install --local && git lfs pull        # example images are stored in Git LFS
+
+python3 -m venv .venv
+.venv/bin/pip install --extra-index-url https://download.pytorch.org/whl/cpu -e '.[dev]'
+
+cd studio-web
+npm install
+npm run dev
 ```
 
-## Use
+Open **http://127.0.0.1:5173**. `npm run dev` starts both servers: the Morph engine API on `127.0.0.1:8643` and Vite on `127.0.0.1:5173`, which proxies `/api` to the engine. Press **Ctrl+C** to stop both. Next time, just run `cd studio-web && npm run dev`.
+
+On Windows, use `py -3 -m venv .venv` and `.venv\Scripts\pip.exe` for the install step; the dev script finds `.venv\Scripts\python.exe` automatically. To use a different Python, set `MORPH_PYTHON=/path/to/python`.
+
+**In the studio:**
+
+1. **open studio**, then choose an album folder or select photos. Nothing is typed as a path; files are uploaded into a project folder under `runs/react-studio/`.
+2. **group:** Morph analyses the album and groups it into scenes.
+3. **references:** for one or more scenes, upload your edited version of the suggested photo (or pick another). One reference is enough; skipped scenes use edits from other scenes.
+4. **apply and review:** Morph fits your edits and applies them to the whole album. Compare original and edited, revise references and rerun.
+5. **download:** a ZIP of full-resolution edited images, with EXIF and colour profiles preserved.
+
+**view workflow** on the landing page shows a worked example made with real Morph outputs.
+
+**First run and limits**
+
+- The first analysis downloads model weights from Hugging Face (about 500 MB) and can take several minutes; later runs use the cache. Set `HF_TOKEN` to avoid unauthenticated rate limits.
+- Everything runs on CPU. Fitting a reference takes around a minute or two on a laptop, and jobs run one at a time.
+- Project folders under `runs/react-studio/` hold copies of your uploads and exports; delete them when you no longer need them.
+- The API only accepts requests from loopback (`127.0.0.1`/`localhost`); it is not meant to be exposed on a network.
+
+## Command line
+
+The same engine is available from the terminal after the Python install above (activate it with `. .venv/bin/activate`). The original Python web UI is still available as `morph studio`.
 
 ```bash
 morph init  proj  path/to/album             # analyse photos (regions, faces, embeddings) + group into scenes
@@ -115,11 +150,11 @@ On the bundled 88-photo album (mean CIEDE2000 to the hand edit on held-out photo
 
 ## Research archive
 
-Everything below documents the earlier research prototype and static showcase, kept for reference.
+Everything below documents the earlier research prototype and static showcase, kept for reference. To use Morph on your own photos, see [Run Morph on your machine](#run-morph-on-your-machine).
 
 Morph learns a look from one edited reference photo, corrects small lighting/settings differences, and reuses the saved look across a scene. The showcase contains 88 photos, 14 reviewed lighting groups and three styles, with an eight-stage interactive pipeline walkthrough.
 
-## Run the showcase after cloning
+## Archived static showcase
 
 The saved website is static HTML, CSS, JavaScript and images. Serving it requires **Git, Git LFS, Python 3 and a browser**. Python 3.11 is recommended. You do not need Node.js, npm, API keys, a GPU or the image-processing dependencies to view it.
 
