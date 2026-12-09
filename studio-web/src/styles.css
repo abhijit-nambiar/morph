@@ -762,13 +762,19 @@ img {
   object-fit: cover;
 }
 
-.picker-thumb.failed-export .picker-thumb-img {
+.picker-thumb.failed-export .picker-thumb-img,
+.picker-thumb.pending-export .picker-thumb-img {
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .failed-export-placeholder {
+  color: #f0a19b;
+  font-size: 11px;
+}
+
+.pending-export-placeholder {
   color: var(--muted);
   font-size: 11px;
 }

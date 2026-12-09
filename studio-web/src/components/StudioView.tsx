@@ -386,8 +386,9 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
     const sc = project.scenes.find((s) => s.id === sceneFilter);
     return sc ? sc.photos : [];
   }, [project?.scenes, sceneFilter]);
-  const hasEditedVersion = (name: string) =>
-    project?.export.status === "none" || Boolean(project?.export.files[name]);
+  const hasEditedVersion = (name: string) => Boolean(project?.export.files[name]);
+  const isExportFailure = (name: string) =>
+    Boolean(project && project.export.status !== "none" && !hasEditedVersion(name));
 
   useEffect(() => {
     if (step !== "review" || !project) return;
@@ -1088,7 +1089,9 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                               />
                             ) : (
                               <div className="no-edited-version">
-                                no edited version — this photo failed to export.
+                                {isExportFailure(selectedReviewPhoto)
+                                  ? "no edited version — this photo failed to export."
+                                  : "no edited version yet."}
                               </div>
                             )}
                           </div>
@@ -1110,11 +1113,13 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                               )}
                               alt={`${reviewMode} ${selectedReviewPhoto}`}
                             />
-                          ) : (
-                            <div className="no-edited-version">
-                              no edited version — this photo failed to export.
-                            </div>
-                          )}
+                            ) : (
+                              <div className="no-edited-version">
+                                {isExportFailure(selectedReviewPhoto)
+                                  ? "no edited version — this photo failed to export."
+                                  : "no edited version yet."}
+                              </div>
+                            )}
                         </div>
                         <div className="photo-meta">
                           <span>{reviewMode}</span>
@@ -1129,11 +1134,12 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                     const isRef = Boolean(project.references[name]?.confirmed);
                     const isSelected = name === selectedReviewPhoto;
                     const hasEdited = hasEditedVersion(name);
+                    const failed = isExportFailure(name);
                     return (
                       <button
                         key={name}
                         type="button"
-                        className={`picker-thumb${isSelected ? " selected" : ""}${hasEdited ? "" : " failed-export"}`}
+                        className={`picker-thumb${isSelected ? " selected" : ""}${failed ? " failed-export" : ""}${!hasEdited && !failed ? " pending-export" : ""}`}
                         onClick={() => setSelectedReviewPhoto(name)}
                       >
                         <div className="picker-thumb-img">
@@ -1144,14 +1150,16 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                               loading="lazy"
                             />
                           ) : (
-                            <span className="failed-export-placeholder">failed</span>
+                            <span className={failed ? "failed-export-placeholder" : "pending-export-placeholder"}>
+                              {failed ? "failed" : "pending"}
+                            </span>
                           )}
                         </div>
                         <span className="picker-thumb-name" title={name}>
                           {name}
                         </span>
                         <span className="picker-thumb-tag">
-                          {hasEdited ? (isRef ? "reference" : "edited") : "failed"}
+                          {hasEdited ? (isRef ? "reference" : "edited") : failed ? "failed" : "pending"}
                         </span>
                       </button>
                     );
