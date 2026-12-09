@@ -5,6 +5,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -75,6 +76,72 @@ def _add_confirmed_reference(req, pid, name, data):
     assert code == 200, result
     code, result, _ = req("POST", f"/api/projects/{pid}/references/confirm", {"photo": name})
     assert code == 200 and result["confirmed"]
+
+
+def test_preset_routes_and_archive(api_server, monkeypatch):
+    req, wait_job, _ = api_server
+    pid, photos = _two_scene_album(req, wait_job, monkeypatch)
+
+    code, error, _ = req("GET", f"/api/projects/{pid}/presets")
+    assert code == 409
+    assert error["error"] == "no presets yet. apply the album first."
+
+    _add_confirmed_reference(req, pid, "a.jpg", photos["a.jpg"])
+    req("POST", f"/api/projects/{pid}/apply")
+    assert wait_job(pid, "apply")["state"] == "done"
+
+    code, data, _ = req("GET", f"/api/projects/{pid}/presets")
+    assert code == 200
+    assert set(data["photos"]) == {"a.jpg", "b.jpg"}
+    assert data["photos"]["a.jpg"]["role"] == "reference"
+    assert data["photos"]["b.jpg"]["role"] == "propagated"
+    assert data["photos"]["a.jpg"]["scene"] == "scene-01"
+    assert data["scenes"]["scene-01"]["source"] == "reference"
+    assert data["scenes"]["scene-01"]["reference"] == "a.jpg"
+    assert data["scenes"]["scene-02"]["source"] == "average"
+    assert data["scenes"]["scene-02"]["recipe"]["meta"]["photos"] == 1
+    assert set(data["photos"]["a.jpg"]) == {"scene", "role", "summary", "omissions", "recipe"}
+
+    encoded_name = urllib.parse.quote("a.jpg", safe="")
+    code, json_data, headers = req("GET", f"/api/projects/{pid}/presets/photo/json/{encoded_name}")
+    assert code == 200
+    assert headers.get("Content-Type", "").startswith("application/json")
+    assert 'filename="a morph.json"' in headers.get("Content-Disposition", "")
+    assert json_data["global"] == data["photos"]["a.jpg"]["recipe"]["global"]
+
+    code, xmp, headers = req("GET", f"/api/projects/{pid}/presets/photo/xmp/{encoded_name}")
+    assert code == 200
+    assert headers.get("Content-Type", "").startswith("application/rdf+xml")
+    ET.fromstring(xmp)
+    assert 'filename="a morph.xmp"' in headers.get("Content-Disposition", "")
+
+    code, cube, headers = req("GET", f"/api/projects/{pid}/presets/photo/cube/{encoded_name}")
+    assert code == 200
+    assert headers.get("Content-Type", "").startswith("text/plain")
+    assert cube.startswith(b'TITLE "a"')
+    assert b"LUT_3D_SIZE 33" in cube
+    assert 'filename="a morph.cube"' in headers.get("Content-Disposition", "")
+
+    code, _, _ = req("GET", f"/api/projects/{pid}/presets/photo/json/missing.jpg")
+    assert code == 404
+
+    code, archive, _ = req("GET", f"/api/projects/{pid}/presets.zip")
+    assert code == 200
+    with zipfile.ZipFile(io.BytesIO(archive)) as zf:
+        names = set(zf.namelist())
+        assert "json/a morph.json" in names
+        assert "lightroom/a morph.xmp" in names
+        assert "luts/a morph.cube" in names
+        assert "json/scene scene-01 morph.json" in names
+        assert "lightroom/scene scene-01 morph.xmp" in names
+        assert "luts/scene scene-01 morph.cube" in names
+        assert "json/scene scene-02 morph.json" in names
+        assert "readme.txt" in names
+        for folder in ("json/", "lightroom/", "luts/"):
+            assert any(name.startswith(folder) for name in names)
+        readme = zf.read("readme.txt").decode("utf-8")
+        assert readme == readme.lower()
+        assert "develop → presets → + → import presets" in readme
 
 
 @pytest.fixture

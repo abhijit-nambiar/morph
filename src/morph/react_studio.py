@@ -23,7 +23,7 @@ import zipfile
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 import cv2
 import numpy as np
@@ -34,6 +34,7 @@ from .album import Album
 from .export import add_grain, output_names, render_photo, verify
 from .imageio import IMAGE_SUFFIXES, is_raw, load_preview, load_rgb_bytes, read_info, save_image
 from .project import Project
+from .preset import recipe_to_cube, recipe_to_xmp, scene_recipe, xmp_omissions
 from .propagate import make_reference, propagate
 from .recipe import Recipe
 from .render import render_recipe
@@ -744,6 +745,127 @@ class ProjectSession:
             self._preview_cache.pop(next(iter(self._preview_cache)))
         return data
 
+    def preset_data(self) -> dict:
+        export = self.meta.get("export", {})
+        if export.get("status") not in ("complete", "partial"):
+            raise RuntimeError("no presets yet. apply the album first.")
+        project = self._ensure_project()
+        exported = export.get("files", {})
+        recipes: dict[str, Recipe] = {}
+        for photo in project.album.photos:
+            name = photo.name
+            out_name = exported.get(name)
+            recipe_path = self.export_dir / "recipes" / f"{Path(name).stem}.json"
+            photo_path = self.export_dir / "photos" / out_name if out_name else None
+            if photo_path is None or not photo_path.is_file() or not recipe_path.is_file():
+                continue
+            recipes[name] = Recipe.from_json(json.loads(recipe_path.read_text())).clamped()
+
+        confirmed = set(self.meta.get("confirmed_references", []))
+        skipped = set(self.meta.get("skipped_scenes", []))
+        photos = {}
+        for name, recipe in recipes.items():
+            scene = project.scene_of(name)
+            photos[name] = {
+                "scene": scene,
+                "role": "reference" if name in confirmed and scene not in skipped else "propagated",
+                "summary": recipe.describe(12),
+                "omissions": xmp_omissions(recipe),
+                "recipe": recipe.to_json(),
+            }
+
+        scenes = {}
+        for scene in project.scenes:
+            reference = next(
+                (
+                    name
+                    for name in scene.photos
+                    if scene.id not in skipped and name in confirmed and name in recipes
+                ),
+                None,
+            )
+            if reference is not None:
+                recipe = recipes[reference]
+                source = "reference"
+            else:
+                scene_recipes = [recipes[name] for name in scene.photos if name in recipes]
+                if not scene_recipes:
+                    continue
+                recipe = scene_recipe(scene_recipes)
+                source = "average"
+            scenes[scene.id] = {
+                "source": source,
+                "reference": reference,
+                "summary": recipe.describe(12),
+                "omissions": xmp_omissions(recipe),
+                "recipe": recipe.to_json(),
+            }
+        return {"photos": photos, "scenes": scenes}
+
+    def preset_download(self, kind: str, fmt: str, target: str) -> tuple[bytes, str, str]:
+        data = self.preset_data()
+        if kind == "photo":
+            imported_names = {item["name"] for item in self.meta.get("imported", [])}
+            if target not in imported_names:
+                raise KeyError(f"photo not found: {target}")
+            item = data["photos"].get(target)
+            if item is None:
+                raise KeyError(f"preset not found: {target}")
+            title = Path(target).stem
+            filename = f"{title} morph"
+        elif kind == "scene":
+            item = data["scenes"].get(target)
+            if item is None:
+                raise KeyError(f"scene not found: {target}")
+            title = f"scene {target}"
+            filename = title + " morph"
+        else:
+            raise KeyError("preset kind not found")
+
+        recipe = Recipe.from_json(item["recipe"]).clamped()
+        if fmt == "json":
+            body = (json.dumps(recipe.to_json(), indent=2) + "\n").encode("utf-8")
+            content_type, extension = "application/json", "json"
+        elif fmt == "xmp":
+            body = recipe_to_xmp(recipe, title).encode("utf-8")
+            content_type, extension = "application/rdf+xml", "xmp"
+        elif fmt == "cube":
+            body = recipe_to_cube(recipe, title).encode("utf-8")
+            content_type, extension = "text/plain", "cube"
+        else:
+            raise KeyError("preset format not found")
+        return body, content_type, f"{filename}.{extension}"
+
+    def preset_archive(self) -> bytes:
+        data = self.preset_data()
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            def add_preset(base: str, title: str, recipe_data: dict) -> None:
+                recipe = Recipe.from_json(recipe_data).clamped()
+                zf.writestr(f"json/{base}.json", json.dumps(recipe.to_json(), indent=2) + "\n")
+                zf.writestr(f"lightroom/{base}.xmp", recipe_to_xmp(recipe, title))
+                zf.writestr(f"luts/{base}.cube", recipe_to_cube(recipe, title))
+
+            for name, item in data["photos"].items():
+                add_preset(f"{Path(name).stem} morph", Path(name).stem, item["recipe"])
+            for scene_id, item in data["scenes"].items():
+                title = f"scene {scene_id}"
+                add_preset(title + " morph", title, item["recipe"])
+            readme = (
+                "morph preset exports\n\n"
+                "json/ contains morph recipes for use with morph.\n"
+                "lightroom/ contains lightroom classic and camera raw presets.\n"
+                "luts/ contains 3d lookup tables.\n\n"
+                "to import:\n"
+                "lightroom classic: develop → presets → + → import presets.\n"
+                "camera raw: presets → import profiles & presets.\n"
+                "luts: photoshop color lookup / capture one / davinci.\n\n"
+                "lightroom classic and camera raw presets are approximate; morph renders differently from adobe. "
+                "luts include tone and colour only; local and detail adjustments are not included.\n"
+            )
+            zf.writestr("readme.txt", readme)
+        return archive.getvalue()
+
     # ---- serialized state ---------------------------------------------------------------------
     def state(self) -> dict:
         with self.lock:
@@ -877,6 +999,10 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _attachment_disposition(self, filename: str) -> str:
+        fallback = filename.encode("ascii", "ignore").decode("ascii").replace("\\", "\\\\").replace('"', '\\"')
+        return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
+
     def _json(self, obj, code: int = 200):
         self._send(json.dumps(obj).encode("utf-8"), "application/json", code)
 
@@ -974,6 +1100,21 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
                     "application/zip",
                     200,
                     {"Content-Disposition": f'attachment; filename="{fname}"'},
+                )
+            if len(parts) == 4 and parts[3] == "presets":
+                return self._json(sess.preset_data())
+            if len(parts) == 4 and parts[3] == "presets.zip":
+                return self._send(
+                    sess.preset_archive(),
+                    "application/zip",
+                    extra_headers={"Content-Disposition": self._attachment_disposition(f"{sess.root.name}-presets.zip")},
+                )
+            if len(parts) == 7 and parts[3] == "presets":
+                body, content_type, filename = sess.preset_download(parts[4], parts[5], parts[6])
+                return self._send(
+                    body,
+                    content_type,
+                    extra_headers={"Content-Disposition": self._attachment_disposition(filename)},
                 )
             if len(parts) >= 6 and parts[3] == "media":
                 kind = parts[4]
