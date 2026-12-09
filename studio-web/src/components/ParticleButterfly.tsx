@@ -94,8 +94,8 @@ function buildParticles(): Particle[] {
     const isRight = side === 1;
     const xStretch = isRight ? 1.08 : 0.86;
     const yStretch = isRight ? 1.0 : 0.95;
-    const foreCount = isRight ? 3400 : 2000;
-    const hindCount = isRight ? 1800 : 1050;
+    const foreCount = isRight ? 5200 : 3400;
+    const hindCount = isRight ? 2800 : 1800;
 
     const fillWing = (
       boundary: (u: number) => [number, number],
@@ -232,8 +232,9 @@ export function ParticleButterfly({ animate, onSettled }: ParticleButterflyProps
       ctx.clearRect(0, 0, width, height);
 
       const cx = width * 0.5;
-      const cy = height * 0.53;
-      const scale = Math.min(width * 0.42, height * 0.62);
+      const cy = height * 0.5;
+      const scale = Math.min(width * 0.36, height * 0.8);
+      const sizeScale = Math.max(1, Math.min(1.7, scale / 300));
       const shimmerT = reducedMotion ? 0 : now * 0.001;
 
       for (let i = 0; i < PARTICLES.length; i++) {
@@ -258,10 +259,10 @@ export function ParticleButterfly({ animate, onSettled }: ParticleButterflyProps
             ? 0.88 + 0.12 * Math.sin(shimmerT * 1.4 + p.phase)
             : 0.35 + 0.65 * ease;
 
-        const a = p.alpha * twinkle;
+        const a = p.alpha * twinkle * 0.72;
         ctx.fillStyle = `rgba(235, 239, 245, ${a.toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(x, y, p.size, 0, Math.PI * 2);
+        ctx.arc(x, y, p.size * sizeScale, 0, Math.PI * 2);
         ctx.fill();
       }
 
