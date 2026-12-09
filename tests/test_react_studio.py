@@ -7,12 +7,14 @@ import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from PIL import Image
 
 from morph import react_studio
+from morph.scenes import Scene
 
 
 def _make_jpeg(color: tuple[int, int, int], size=(120, 90), accent: tuple[int, int, int] = (220, 180, 140)) -> bytes:
@@ -37,6 +39,41 @@ def _warm_edit(raw_jpeg: bytes) -> bytes:
     buf = io.BytesIO()
     Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(buf, "JPEG", quality=95)
     return buf.getvalue()
+
+
+def _two_scene_album(req, wait_job, monkeypatch):
+    monkeypatch.setattr(
+        react_studio,
+        "cluster",
+        lambda album, threshold=0.4: [
+            Scene("scene-01", ["a.jpg"], "a.jpg"),
+            Scene("scene-02", ["b.jpg"], "b.jpg"),
+        ],
+    )
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    photos = {
+        "a.jpg": _make_jpeg((45, 55, 70)),
+        "b.jpg": _make_jpeg((195, 185, 160)),
+    }
+    for name, data in photos.items():
+        code, _, _ = req("POST", f"/api/projects/{pid}/photos", data, {"X-Filename": name})
+        assert code == 200
+    req("POST", f"/api/projects/{pid}/analyze")
+    assert wait_job(pid, "analyze")["state"] == "done"
+    return pid, photos
+
+
+def _add_confirmed_reference(req, pid, name, data):
+    code, _, _ = req(
+        "POST",
+        f"/api/projects/{pid}/references",
+        _warm_edit(data),
+        {"X-Photo-Name": name, "X-Filename": f"{name}.edit.jpg"},
+    )
+    assert code == 200
+    code, result, _ = req("POST", f"/api/projects/{pid}/references/confirm", {"photo": name})
+    assert code == 200 and result["confirmed"]
 
 
 @pytest.fixture
@@ -246,6 +283,48 @@ def test_partial_export_distinguished(api_server, monkeypatch):
 
     c, _, headers = req("GET", f"/api/projects/{pid}/export.zip")
     assert c == 200 and "-partial.zip" in headers.get("Content-Disposition", "")
+
+
+def test_apply_rejects_only_reference_from_skipped_scene(api_server, monkeypatch):
+    req, wait_job, _ = api_server
+    pid, photos = _two_scene_album(req, wait_job, monkeypatch)
+    _add_confirmed_reference(req, pid, "a.jpg", photos["a.jpg"])
+    _, state, _ = req("GET", f"/api/projects/{pid}")
+    skipped_scene = next(scene["id"] for scene in state["scenes"] if "a.jpg" in scene["photos"])
+    code, _, _ = req("POST", f"/api/projects/{pid}/scenes/skip", {"scene_id": skipped_scene})
+    assert code == 200
+
+    code, error, _ = req("POST", f"/api/projects/{pid}/apply")
+    assert code == 422
+    assert "confirm at least one reference pair" in error["error"]
+
+
+def test_apply_excludes_references_from_skipped_scenes(api_server, monkeypatch):
+    req, wait_job, _ = api_server
+    pid, photos = _two_scene_album(req, wait_job, monkeypatch)
+    _add_confirmed_reference(req, pid, "a.jpg", photos["a.jpg"])
+    _add_confirmed_reference(req, pid, "b.jpg", photos["b.jpg"])
+    _, state, _ = req("GET", f"/api/projects/{pid}")
+    skipped_scene = next(scene["id"] for scene in state["scenes"] if "a.jpg" in scene["photos"])
+    code, _, _ = req("POST", f"/api/projects/{pid}/scenes/skip", {"scene_id": skipped_scene})
+    assert code == 200
+
+    used_references = []
+    monkeypatch.setattr(
+        react_studio,
+        "make_reference",
+        lambda _album, name, _recipe, _scene: SimpleNamespace(name=name),
+    )
+
+    def stop_before_export(_album, refs, _scenes, progress=None):
+        used_references.extend(ref.name for ref in refs)
+        raise RuntimeError("stop after checking references")
+
+    monkeypatch.setattr(react_studio, "propagate", stop_before_export)
+    code, job, _ = req("POST", f"/api/projects/{pid}/apply")
+    assert code == 200 and job["kind"] == "apply"
+    assert wait_job(pid, "apply")["state"] == "error"
+    assert used_references == ["b.jpg"]
 
 
 def test_loopback_security(api_server):

@@ -757,7 +757,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                         <span className="scene-status">
                           {sc.photos.length} {sc.photos.length === 1 ? "photo" : "photos"}
                         </span>
-                        {confirmedInScene.length > 0 ? (
+                        {!sc.skipped && confirmedInScene.length > 0 ? (
                           <span className="scene-status is-ok">
                             {confirmedInScene.length} confirmed{" "}
                             {confirmedInScene.length === 1 ? "reference" : "references"}

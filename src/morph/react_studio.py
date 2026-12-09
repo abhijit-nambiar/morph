@@ -487,7 +487,12 @@ class ProjectSession:
                 raise RuntimeError("another job is already running")
             project = self._ensure_project()
             confirmed_names = set(self.meta.get("confirmed_references", []))
-            refs = [r for r in project.references() if r.name in confirmed_names]
+            skipped_scenes = set(self.meta.get("skipped_scenes", []))
+            refs = [
+                r
+                for r in project.references()
+                if r.name in confirmed_names and project.scene_of(r.name) not in skipped_scenes
+            ]
             if not refs:
                 raise ValueError("confirm at least one reference pair before applying to the album")
             total = len(project.album.photos)
@@ -513,7 +518,12 @@ class ProjectSession:
         with self.global_job_lock:
             try:
                 project = self._ensure_project()
-                refs = [r for r in project.references() if r.name in confirmed_names]
+                skipped_scenes = set(self.meta.get("skipped_scenes", []))
+                refs = [
+                    r
+                    for r in project.references()
+                    if r.name in confirmed_names and project.scene_of(r.name) not in skipped_scenes
+                ]
                 if not refs:
                     raise RuntimeError("confirm at least one reference pair before applying to the album")
 
