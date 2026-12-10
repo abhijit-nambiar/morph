@@ -765,8 +765,7 @@ code,
     </div>
   </div>
   <div class="cover-bottom">
-    <div class="cover-mono">github.com/abhijit-nambiar/morph</div>
-    <div class="cover-mono cover-mono-right">final project showcase</div>
+    <div class="cover-mono cover-mono-right" style="margin-left: auto">final project showcase</div>
   </div>
   <aside class="notes">
     Hi everyone, this is morph. The one-line pitch: you edit one or two photos the way you like, and morph edits the rest of the album to match.
@@ -810,7 +809,7 @@ code,
 <!-- ============ 04 why not a vlm ============ -->
 <section>
   <div class="slide-top"><span class="slide-kicker"><strong>03</strong> / why not just use an ai image model?</span><span class="slide-brand">morph.</span></div>
-  <h2 class="slide-title">generative editors redraw the photo. we only want to recolour it.</h2>
+  <h2 class="slide-title">generative editors redraw the photo. we only want to recolor it.</h2>
   <p class="slide-subtitle">there are three ways to automate this. morph takes the third.</p>
   <div class="slide-body">
     <div class="grid-3">
@@ -832,21 +831,21 @@ code,
         <ul class="clean-list">
           <li>compares <strong>original vs. edited</strong> pixels, region by region</li>
           <li>solves for slider values with gradient descent</li>
-          <li>a fixed renderer applies the result: <strong>only tone and colour change</strong></li>
+          <li>a fixed renderer applies the result: <strong>only tone and color change</strong></li>
           <li>same input gives the same output, at full resolution, with a json recipe</li>
         </ul></div>
     </div>
     <div class="grid-2">
       <div class="formula"><span class="dim">diffusion:</span> x<sub>T</sub> ~ noise → denoise × ~30 steps → decode → <span class="warn">new pixels</span></div>
-      <div class="formula"><span class="dim">morph:</span> output(x,y) = render(original(x,y), sliders, masks) → <span class="ok">same pixels, new colour</span></div>
+      <div class="formula"><span class="dim">morph:</span> output(x,y) = render(original(x,y), sliders, masks) → <span class="ok">same pixels, new color</span></div>
     </div>
-    <div class="takeaway">the photo should stay the same photo. only its colour and tone should change.</div>
+    <div class="takeaway">the photo should stay the same photo. only its color and tone should change.</div>
   </div>
   <aside class="notes">
     The obvious question: why not upload the photo to an AI image model and ask it to match the style?
     Diffusion models build the image from noise over many steps, so every pixel is redrawn. Faces can change, objects warp, lighting gets reinvented, and you get about one megapixel back instead of the original 24.
     Option B: an LLM agent calls slider tools. That keeps pixels intact, but it's guessing from a description, with no measured target, and it's slow per photo.
-    Morph measures the difference between the original and the edit, solves for sliders mathematically, and then a deterministic renderer applies only light and colour. Same input, same output, every time, at full resolution, plus a readable recipe.
+    Morph measures the difference between the original and the edit, solves for sliders mathematically, and then a deterministic renderer applies only light and color. Same input, same output, every time, at full resolution, plus a readable recipe.
   </aside>
 </section>
 
@@ -887,10 +886,10 @@ code,
 <section>
   <div class="slide-top"><span class="slide-kicker"><strong>05</strong> / engine overview</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">five stages, from raw files to verified exports</h2>
-  <p class="slide-subtitle">the first two stages organise the album. the last three learn the edit and apply it. each box names the real source file.</p>
+  <p class="slide-subtitle">the first two stages organize the album. the last three learn the edit and apply it. each box names the real source file.</p>
   <div class="slide-body">
     <div class="flow flow-5 fill">
-      <div class="stage"><span class="stage-num">1 · analyze</span><h3>see each photo</h3><p>segformer finds regions (sky, skin, clothes…). dinov2 turns the photo into vectors. we also measure colour stats.</p>
+      <div class="stage"><span class="stage-num">1 · analyze</span><h3>see each photo</h3><p>segformer finds regions (sky, skin, clothes…). dinov2 turns the photo into vectors. we also measure color stats.</p>
         <div class="io"><div class="dim">segment.py · album.py</div><div><span class="k">in</span><span class="in">rgb photo</span></div><div><span class="k">out</span><span class="out">10 masks, 2 vectors, lab stats</span></div></div></div>
       <div class="flow-arrow">→</div>
       <div class="stage"><span class="stage-num">2 · cluster</span><h3>group by setting</h3><p>compare every pair of photos, mostly by their <em>background</em>, and merge similar ones into scenes.</p>
@@ -906,14 +905,14 @@ code,
         <div class="io"><div class="dim">render.py · export.py</div><div><span class="k">in</span><span class="in">recipe + original</span></div><div><span class="k">out</span><span class="out">full-res jpeg/tiff + report</span></div></div></div>
     </div>
     <div class="grid-2">
-      <div class="panel panel-tight"><span class="panel-label">organise · stages 1–2</span><p>runs once per album and is cached by each file's sha-256, so re-opening a project skips it.</p></div>
+      <div class="panel panel-tight"><span class="panel-label">organize · stages 1–2</span><p>runs once per album and is cached by each file's sha-256, so re-opening a project skips it.</p></div>
       <div class="panel panel-tight"><span class="panel-label">edit · stages 3–5</span><p>re-runs when you add a reference. the analysis from stage 1 is reused for free.</p></div>
     </div>
     <div class="takeaway">sort the photos first. after that, one edit per location is enough.</div>
   </div>
   <aside class="notes">
     This is the whole engine on one slide; the next slides zoom into each box.
-    Stage one, analyze: two neural networks look at each photo. SegFormer labels regions and DINOv2 summarises the photo as vectors.
+    Stage one, analyze: two neural networks look at each photo. SegFormer labels regions and DINOv2 summarizes the photo as vectors.
     Stage two groups photos into scenes. Stage three learns the edit from the reference pair. Stage four adapts it to every other photo. Stage five renders the full-size files and checks that the geometry didn't change.
     The first two stages are cached by file hash, so the second time you open a project they're instant.
   </aside>
@@ -933,7 +932,7 @@ code,
         <tr><td><strong>region masks</strong></td><td class="mono">10 × 683 × 1024 · soft 0–1</td><td class="mono">working res</td><td class="mono">segment.py</td><td>local edits + background weighting</td></tr>
         <tr><td><strong>dino input → tokens</strong></td><td class="mono">448 × 294 × 3 → 672 × 384</td><td class="mono">long side 448, ÷14</td><td class="mono">album.py · Embedder</td><td>scene similarity</td></tr>
         <tr><td><strong>scene vectors</strong></td><td class="mono">global 768 · background 384 · unit length</td><td class="mono">—</td><td class="mono">album.py</td><td>clustering, reference weights</td></tr>
-        <tr><td><strong>region lab stats</strong></td><td class="mono">per region: mean L,a,b · std · p5/p50/p95</td><td class="mono">working res</td><td class="mono">region_stats()</td><td>colour distance, transfer targets</td></tr>
+        <tr><td><strong>region lab stats</strong></td><td class="mono">per region: mean L,a,b · std · p5/p50/p95</td><td class="mono">working res</td><td class="mono">region_stats()</td><td>color distance, transfer targets</td></tr>
         <tr><td><strong>fit tensors</strong></td><td class="mono">1 × 3 × 256 × 384 · masks 1 × 10 × 256 × 384</td><td class="mono">long side 384</td><td class="mono">fit.py · to_tensor</td><td>gradient descent on sliders</td></tr>
         <tr class="is-highlight"><td><strong>recipe</strong></td><td class="mono">52 global + 10 × 14 local = 192 numbers · json</td><td class="mono">resolution-free</td><td class="mono">recipe.py</td><td>the edit itself, portable</td></tr>
       </tbody>
@@ -985,7 +984,7 @@ code,
         <rect x="8" y="70" width="120" height="160" fill="rgba(158,197,255,0.08)" stroke="#9ec5ff"/>
         <text x="68" y="145" fill="#fff" font-size="14" text-anchor="middle">image</text>
         <text x="68" y="166" fill="#9ec5ff" font-size="12" text-anchor="middle">683×1024×3</text>
-        <text x="68" y="250" fill="rgba(255,255,255,.5)" font-size="11" text-anchor="middle">normalised rgb</text>
+        <text x="68" y="250" fill="rgba(255,255,255,.5)" font-size="11" text-anchor="middle">normalized rgb</text>
         <line x1="132" y1="150" x2="168" y2="150" stroke="rgba(255,255,255,.5)" marker-end="url(#ar)"/>
         <!-- encoder -->
         <rect x="172" y="22" width="520" height="256" fill="none" stroke="rgba(255,255,255,.22)" stroke-dasharray="4 4"/>
@@ -1034,7 +1033,7 @@ code,
       <div class="panel panel-tight"><span class="panel-label">no position encoding</span><p>a 3×3 conv inside the feed-forward layer handles position, so <strong>any aspect ratio</strong> works: portrait, landscape, face crops.</p></div>
     </div>
     <div class="io-bar">
-      <div class="io-box"><span class="io-tag in">input</span><span class="io-val">683 × 1024 × 3 uint8 rgb</span><span class="io-sub">working copy, normalised by imagenet mean/std</span></div>
+      <div class="io-box"><span class="io-tag in">input</span><span class="io-val">683 × 1024 × 3 uint8 rgb</span><span class="io-sub">working copy, normalized by imagenet mean/std</span></div>
       <div class="io-box"><span class="io-tag mid">inside</span><span class="io-val">4-stage pyramid: 1/4 → 1/32</span><span class="io-sub">channels 64 → 512 (b2). decoder works at 1/4 size</span></div>
       <div class="io-box"><span class="io-tag out">output</span><span class="io-val">K × 683 × 1024 float probabilities</span><span class="io-sub">each pixel's classes sum to 1 (softmax)</span></div>
     </div>
@@ -1082,7 +1081,7 @@ code,
   </div>
   <aside class="notes">
     One model isn't enough. A clothing model knows hair and jackets but not sky. A scene model knows sky and trees but not lips. So we run three SegFormers.
-    The human parser runs on the working image, and for small or crowded people we re-run it on a high-resolution crop. The scene model gives sky and vegetation, and its person map acts as a gate, which fixed a real bug where a carousel horse was being labelled as clothes.
+    The human parser runs on the working image, and for small or crowded people we re-run it on a high-resolution crop. The scene model gives sky and vegetation, and its person map acts as a gate, which fixed a real bug where a carousel horse was being labeled as clothes.
     For each face we crop the full-resolution photo and run the face parser to get eyes and lips, which are only a few pixels in the full frame.
     We merge related labels, snap the masks to image edges with a guided filter, and cache ten soft masks per photo.
   </aside>
@@ -1092,7 +1091,7 @@ code,
 <section>
   <div class="slide-top"><span class="slide-kicker"><strong>10</strong> / which segmenter? the candidates</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">we benchmarked 7 options on our real 88-photo album</h2>
-  <p class="slide-subtitle">same pipeline each time (dinov2 → clustering), swapping only the mask source. ground truth: 9 hand-labelled scenes. cpu, 8 cores.</p>
+  <p class="slide-subtitle">same pipeline each time (dinov2 → clustering), swapping only the mask source. ground truth: 9 hand-labeled scenes. cpu, 8 cores.</p>
   <div class="slide-body">
     <table class="data-table">
       <thead><tr><th>architecture</th><th>how it works</th><th class="num">params</th><th class="num">cpu / photo</th><th class="num">edit regions</th></tr></thead>
@@ -1137,7 +1136,7 @@ code,
     <div class="takeaway">removing people is what helps grouping. mask quality matters later, when editing.</div>
   </div>
   <aside class="notes">
-    Left chart: grey bars use visuals only, green bars are our full default pipeline, purple is background-only NMI.
+    Left chart: gray bars use visuals only, green bars are our full default pipeline, purple is background-only NMI.
     Two honest findings. One: any segmentation beats none. Masking people lifts the default ARI from 0.669 to 0.691, and background-only clustering improves by 15 points.
     Two: the six segmenters basically tie on clustering, because DINOv2 only looks at a 32 by 21 grid of patches, so a sharper mask edge barely changes the vector. The right chart shows SegFormer stays among the best across thresholds.
     So clustering alone doesn't pick a winner. The next slide does.
@@ -1189,7 +1188,7 @@ code,
           <rect x="470" y="105" width="210" height="60" fill="rgba(155,224,168,.08)" stroke="#9be0a8"/><text x="575" y="132" fill="#fff" font-size="13" text-anchor="middle">make outputs match</text><text x="575" y="150" fill="#9be0a8" font-size="11" text-anchor="middle">"same photo → same meaning"</text>
           <line x1="422" y1="75" x2="466" y2="122" stroke="rgba(255,255,255,.5)" marker-end="url(#ar2)"/>
           <line x1="422" y1="195" x2="466" y2="150" stroke="rgba(255,255,255,.5)" marker-end="url(#ar2)"/>
-          <text x="10" y="258" fill="rgba(255,255,255,.5)" font-size="11">the student must recognise the whole scene from a small corner, so it learns what things are</text>
+          <text x="10" y="258" fill="rgba(255,255,255,.5)" font-size="11">the student must recognize the whole scene from a small corner, so it learns what things are</text>
         </svg>
       </div>
       <div style="display:flex;flex-direction:column;gap:10px">
@@ -1202,7 +1201,7 @@ code,
     <div class="takeaway">dinov2 gives each photo a position. photos from the same place end up near each other.</div>
   </div>
   <aside class="notes">
-    DINOv2 is the model I get the most questions about. It's an image encoder from Meta. It doesn't output labels; it outputs a vector, a list of numbers that summarises what's in the image.
+    DINOv2 is the model I get the most questions about. It's an image encoder from Meta. It doesn't output labels; it outputs a vector, a list of numbers that summarizes what's in the image.
     How it learned without labels: take a photo, make a big crop and a small crop. A teacher network sees the big crop and a student sees the small one, and the student is trained to give the same output as the teacher. To do that from just a corner it has to learn what things are. The teacher is a slow moving average of the student.
     The result: photos of the same place get vectors pointing in nearly the same direction. We compare them with cosine similarity, one means the same place and zero means unrelated, and distance is one minus similarity.
   </aside>
@@ -1283,7 +1282,7 @@ code,
       </svg>
     </div>
     <div class="io-bar">
-      <div class="io-box"><span class="io-tag in">input</span><span class="io-val">1024 × 683 × 3 working image + background mask</span><span class="io-sub">imagenet-normalised → tensor 1 × 3 × 294 × 448</span></div>
+      <div class="io-box"><span class="io-tag in">input</span><span class="io-val">1024 × 683 × 3 working image + background mask</span><span class="io-sub">imagenet-normalized → tensor 1 × 3 × 294 × 448</span></div>
       <div class="io-box"><span class="io-tag mid">inside</span><span class="io-val">672 patches × 588 → flattened → 673 × 384 tokens</span><span class="io-sub">patch grid 21 × 32 matches the resized mask</span></div>
       <div class="io-box"><span class="io-tag out">output</span><span class="io-val">global ∈ ℝ⁷⁶⁸ · background ∈ ℝ³⁸⁴ · ‖v‖ = 1</span><span class="io-sub">cached in embeddings.npz, keyed by sha-256</span></div>
     </div>
@@ -1292,10 +1291,10 @@ code,
     Here's exactly what happens to one photo, left to right.
     One: shrink the 1024 working image to 448 pixels on the long side, rounded so both sides are multiples of 14.
     Two: cut it into 14 by 14 pixel squares, 32 across and 21 down, 672 patches.
-    Three: flatten each patch, 14 times 14 times 3 colour channels is 588 numbers, and project it to 384 numbers. Add one extra token called CLS, which acts as a summary slot.
+    Three: flatten each patch, 14 times 14 times 3 color channels is 588 numbers, and project it to 384 numbers. Add one extra token called CLS, which acts as a summary slot.
     Four: 12 transformer layers where every patch attends to every other. We get the same 673 by 384 shape back, but each vector now carries context.
     Then we make two vectors. The global one is the CLS token joined to the average of all patches, 768 numbers. The background one is where segmentation comes in: we shrink the background mask to the same 21 by 32 grid, square it, and take a weighted average of patches, so patches covering people contribute almost nothing. 384 numbers.
-    Both get normalised to length one, so their dot product is the cosine similarity.
+    Both get normalized to length one, so their dot product is the cosine similarity.
   </aside>
 </section>
 
@@ -1305,11 +1304,11 @@ code,
   <h2 class="slide-title">compare every pair of photos, then merge the closest ones</h2>
   <p class="slide-subtitle">four distance signals are combined into one n × n matrix. agglomerative clustering repeatedly merges the closest groups until the next merge would be too far apart.</p>
   <div class="slide-body">
-    <div class="formula" style="font-size:16px">D(i, j) = <span class="ok">0.55</span>·d<sub>background</sub> + <span class="accent">0.20</span>·d<sub>global</sub> + <span class="warn">0.15</span>·d<sub>colour</sub> + <span style="color:var(--purple)">0.10</span>·2·d<sub>time</sub></div>
+    <div class="formula" style="font-size:16px">D(i, j) = <span class="ok">0.55</span>·d<sub>background</sub> + <span class="accent">0.20</span>·d<sub>global</sub> + <span class="warn">0.15</span>·d<sub>color</sub> + <span style="color:var(--purple)">0.10</span>·2·d<sub>time</sub></div>
     <div class="grid-4">
       <div class="panel panel-tight"><span class="panel-label">d background</span><p>1 − cos of background vectors. <strong>where</strong> it was shot.</p></div>
       <div class="panel panel-tight"><span class="panel-label">d global</span><p>1 − cos of global vectors. overall content and framing.</p></div>
-      <div class="panel panel-tight"><span class="panel-label">d colour</span><p>distance between background lab mean + lightness spread. the light itself.</p></div>
+      <div class="panel panel-tight"><span class="panel-label">d color</span><p>distance between background lab mean + lightness spread. the light itself.</p></div>
       <div class="panel panel-tight"><span class="panel-label">d time</span><p>exif capture gap, maxing out at 30 min. used only if all photos have timestamps.</p></div>
     </div>
     <div class="grid-2-wide-left fill">
@@ -1329,7 +1328,7 @@ code,
     </div>
   </div>
   <aside class="notes">
-    Now we have vectors, so how do we get scenes? First compute a distance between every pair of photos. It's a weighted mix: 55 percent background similarity, the most important part, 20 percent global similarity, 15 percent colour statistics of the background, and 10 percent capture time, since photos taken minutes apart are usually the same spot.
+    Now we have vectors, so how do we get scenes? First compute a distance between every pair of photos. It's a weighted mix: 55 percent background similarity, the most important part, 20 percent global similarity, 15 percent color statistics of the background, and 10 percent capture time, since photos taken minutes apart are usually the same spot.
     Each part is divided by its median first so no single signal dominates just because of its units.
     The heatmaps are those 88 by 88 matrices from our real album, sorted by true scene. The bright squares along the diagonal are scenes: photos inside a square are close to each other and far from the rest.
     Agglomerative clustering: start with every photo alone, keep merging the two closest groups, and stop once the closest remaining pair is more than 0.4 apart. We never have to tell it how many scenes there are.
@@ -1376,7 +1375,7 @@ code,
         <defs><marker id="ar4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="rgba(255,255,255,0.5)"/></marker></defs>
         <rect x="10" y="20" width="160" height="70" fill="rgba(158,197,255,.08)" stroke="#9ec5ff"/><text x="90" y="50" fill="#fff" font-size="13" text-anchor="middle">original</text><text x="90" y="70" fill="#9ec5ff" font-size="11.5" text-anchor="middle">1×3×256×384</text>
         <rect x="10" y="115" width="160" height="70" fill="rgba(158,197,255,.08)" stroke="#9ec5ff"/><text x="90" y="145" fill="#fff" font-size="13" text-anchor="middle">10 masks</text><text x="90" y="165" fill="#9ec5ff" font-size="11.5" text-anchor="middle">1×10×256×384</text>
-        <rect x="222" y="55" width="206" height="100" fill="rgba(240,198,116,.07)" stroke="#f0c674"/><text x="325" y="88" fill="#fff" font-size="14" text-anchor="middle">render( )</text><text x="325" y="110" fill="#f0c674" font-size="11.5" text-anchor="middle">tone · colour · hsl</text><text x="325" y="128" fill="#f0c674" font-size="11.5" text-anchor="middle">curves · grade · regions</text>
+        <rect x="222" y="55" width="206" height="100" fill="rgba(240,198,116,.07)" stroke="#f0c674"/><text x="325" y="88" fill="#fff" font-size="14" text-anchor="middle">render( )</text><text x="325" y="110" fill="#f0c674" font-size="11.5" text-anchor="middle">tone · color · hsl</text><text x="325" y="128" fill="#f0c674" font-size="11.5" text-anchor="middle">curves · grade · regions</text>
         <line x1="172" y1="55" x2="226" y2="85" stroke="rgba(255,255,255,.5)" marker-end="url(#ar4)"/><line x1="172" y1="150" x2="226" y2="125" stroke="rgba(255,255,255,.5)" marker-end="url(#ar4)"/>
         <rect x="480" y="55" width="150" height="100" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.5)"/><text x="555" y="95" fill="#fff" font-size="13" text-anchor="middle">rendered</text><text x="555" y="115" fill="rgba(255,255,255,.6)" font-size="11.5" text-anchor="middle">→ cie lab</text>
         <line x1="422" y1="105" x2="476" y2="105" stroke="rgba(255,255,255,.5)" marker-end="url(#ar4)"/>
@@ -1401,8 +1400,8 @@ code,
         loss.backward(); adam.step(); clamp(θ)
     θ = best_seen(θ)           <span class="c"># keep the best, not the last</span></div>
       <div style="display:flex;flex-direction:column;gap:8px">
-        <div class="panel panel-tight"><span class="panel-label">two stages + regularisation</span><p>global sliders first, then per-region sliders fix what's left. l2 + l1 terms prefer few, small moves, so the recipe stays readable and transfers.</p></div>
-        <div class="panel panel-tight"><span class="panel-label">why lab + blur?</span><p>lab distance ≈ how different colours <em>look</em> to people. the blurred term matches the overall look without chasing noise.</p></div>
+        <div class="panel panel-tight"><span class="panel-label">two stages + regularization</span><p>global sliders first, then per-region sliders fix what's left. l2 + l1 terms prefer few, small moves, so the recipe stays readable and transfers.</p></div>
+        <div class="panel panel-tight"><span class="panel-label">why lab + blur?</span><p>lab distance ≈ how different colors <em>look</em> to people. the blurred term matches the overall look without chasing noise.</p></div>
       </div>
     </div>
     <div class="io-bar">
@@ -1412,10 +1411,10 @@ code,
     </div>
   </div>
   <aside class="notes">
-    Before fitting, the uploaded edit is aligned back onto the original with SIFT and ECC, so crops and straightening are fine, and any pixels whose shape changed, like a retouched blemish, are masked out. This is the core trick. We don't train a neural network here; we optimise about 192 numbers for this one photo pair.
-    The renderer, which applies exposure, contrast, white balance, HSL, curves, colour grading and per-region adjustments, is written in PyTorch. So it's differentiable: we can compute how the error changes if we nudge any slider.
-    Loop: render the original with the current sliders, convert to Lab colour space, measure the distance to the edit, backpropagate, take an Adam step, and clamp sliders to their legal range. Repeat 260 times on a 384-pixel copy, which is why it takes about a minute on a CPU.
-    Stage one only fits global sliders; stage two unlocks the per-region ones. Regularisation keeps the recipe small and sparse, so it looks like what a human would do and transfers better to other photos.
+    Before fitting, the uploaded edit is aligned back onto the original with SIFT and ECC, so crops and straightening are fine, and any pixels whose shape changed, like a retouched blemish, are masked out. This is the core trick. We don't train a neural network here; we optimize about 192 numbers for this one photo pair.
+    The renderer, which applies exposure, contrast, white balance, HSL, curves, color grading and per-region adjustments, is written in PyTorch. So it's differentiable: we can compute how the error changes if we nudge any slider.
+    Loop: render the original with the current sliders, convert to Lab color space, measure the distance to the edit, backpropagate, take an Adam step, and clamp sliders to their legal range. Repeat 260 times on a 384-pixel copy, which is why it takes about a minute on a CPU.
+    Stage one only fits global sliders; stage two unlocks the per-region ones. Regularization keeps the recipe small and sparse, so it looks like what a human would do and transfers better to other photos.
     We keep the best iterate we saw, not the last one, because Adam can overshoot. 
   </aside>
 </section>
@@ -1450,16 +1449,16 @@ code,
           <div class="metric-card"><div class="metric-num">15.1</div><div class="metric-label">ΔE original vs. edit</div></div>
           <div class="metric-card"><div class="metric-num ok">2.6</div><div class="metric-label">ΔE recipe render vs. edit</div></div>
         </div>
-        <div class="panel panel-ok panel-tight"><span class="panel-label">can change</span><p>exposure · contrast · highlights/shadows · whites/blacks · white balance · saturation/vibrance · 8-band hsl · 4-point curve · 3-zone colour grading · clarity/texture/dehaze · noise reduction · sharpen · grain · vignette. local versions work per region.</p></div>
+        <div class="panel panel-ok panel-tight"><span class="panel-label">can change</span><p>exposure · contrast · highlights/shadows · whites/blacks · white balance · saturation/vibrance · 8-band hsl · 4-point curve · 3-zone color grading · clarity/texture/dehaze · noise reduction · sharpen · grain · vignette. local versions work per region.</p></div>
         <div class="panel panel-danger panel-tight"><span class="panel-label">cannot change, by design</span><p>geometry, crop, faces, objects. no pixel is moved, added or removed.</p></div>
-        <div class="panel panel-tight"><span class="panel-label">units</span><p>sliders are normalised to −1…1 (exposure ±3 stops). it doesn't depend on resolution: the same json renders a 384 px preview or the 24 mp export.</p></div>
+        <div class="panel panel-tight"><span class="panel-label">units</span><p>sliders are normalized to −1…1 (exposure ±3 stops). it doesn't depend on resolution: the same json renders a 384 px preview or the 24 mp export.</p></div>
       </div>
     </div>
   </div>
   <aside class="notes">
-    This is a real recipe our fitter produced for the reference pair from the workflow page. Read it like a photographer would: warmer overall, pulled-down whites and highlights, softer contrast, more vibrance, and a midtone colour grade. Locally, the subject is cooled back down relative to the warm global shift so skin doesn't go orange, and the background gets more contrast.
-    The colour error between the original and the edit was 15 delta-E; the recipe render is 2.6 from the edit. Below about 2 or 3, most people can't see a difference at a glance.
-    The recipe can only adjust light and colour. Geometry is untouchable. And since it's just numbers, the same file renders a preview or the full 24-megapixel export.
+    This is a real recipe our fitter produced for the reference pair from the workflow page. Read it like a photographer would: warmer overall, pulled-down whites and highlights, softer contrast, more vibrance, and a midtone color grade. Locally, the subject is cooled back down relative to the warm global shift so skin doesn't go orange, and the background gets more contrast.
+    The color error between the original and the edit was 15 delta-E; the recipe render is 2.6 from the edit. Below about 2 or 3, most people can't see a difference at a glance.
+    The recipe can only adjust light and color. Geometry is untouchable. And since it's just numbers, the same file renders a preview or the full 24-megapixel export.
   </aside>
 </section>
 
@@ -1484,21 +1483,21 @@ code,
     </div>
     <div class="formula" style="font-size:17px;text-align:center">target<sub>region</sub> = <span class="ok">ref_edited</span> + <span class="warn">k</span> · (<span class="accent">this_photo</span> − <span class="accent">ref_original</span>) &nbsp;&nbsp; k = <span class="warn">0.15</span> same scene · <span class="warn">0.30</span> across</div>
     <div class="grid-3">
-      <div class="panel panel-tight"><span class="panel-label">k = 0 → identical</span><p>every photo would be forced to the exact same colour. too flat: a sunset would end up looking like the shade shots.</p></div>
+      <div class="panel panel-tight"><span class="panel-label">k = 0 → identical</span><p>every photo would be forced to the exact same color. too flat: a sunset would end up looking like the shade shots.</p></div>
       <div class="panel panel-tight panel-ok"><span class="panel-label">k = 0.15 → morph</span><p>85% of the difference is removed, so the look matches, but 15% of each photo's own mood is kept.</p></div>
       <div class="panel panel-tight"><span class="panel-label">k = 1 → plain preset</span><p>differences between photos remain fully, so a dark photo stays dark. this is the "copy sliders" baseline.</p></div>
     </div>
     <div class="io-bar">
       <div class="io-box"><span class="io-tag in">input</span><span class="io-val">reference recipes + before/after lab</span><span class="io-sub">+ every photo's background vector, masks, stats</span></div>
-      <div class="io-box"><span class="io-tag mid">inside</span><span class="io-val">weights → targets → harmonise → fit</span><span class="io-sub">60% pull to scene median · 35% album-wide for skin and key</span></div>
+      <div class="io-box"><span class="io-tag mid">inside</span><span class="io-val">weights → targets → harmonize → fit</span><span class="io-sub">60% pull to scene median · 35% album-wide for skin and key</span></div>
       <div class="io-box"><span class="io-tag out">output</span><span class="io-val">one recipe.json per photo</span><span class="io-sub">meta: weights, correction, adaptation_confidence</span></div>
     </div>
   </div>
   <aside class="notes">
     This is how one edit becomes a whole album. For a new photo, we first decide which references it should learn from: a softmax over background similarity, with a big bonus for references in the same scene.
     We average those references' recipes. That is basically what a preset is, and on its own it isn't enough.
-    So we predict what each region should look like after editing. Take the reference's edited colour and add back a fraction k of how this photo differs from the reference's original. With k at 0.15, if this photo's face is darker than the reference face was, we keep 15 percent of that difference. The look matches, but the photo keeps some of its own character. Across scenes we keep more, 30 percent.
-    Then we harmonise: pull everyone in a scene toward the scene median so the set looks consistent. Finally, a short optimisation nudges the recipe until each region hits its target.
+    So we predict what each region should look like after editing. Take the reference's edited color and add back a fraction k of how this photo differs from the reference's original. With k at 0.15, if this photo's face is darker than the reference face was, we keep 15 percent of that difference. The look matches, but the photo keeps some of its own character. Across scenes we keep more, 30 percent.
+    Then we harmonize: pull everyone in a scene toward the scene median so the set looks consistent. Finally, a short optimization nudges the recipe until each region hits its target.
     These k values weren't guessed. They were tuned with leave-out evaluation on the hand-edited album.
   </aside>
 </section>
@@ -1529,7 +1528,7 @@ code,
   </div>
   <aside class="notes">
     A concrete case from the studio's workflow page. Left: the reference pair, original and the photographer's edit. Right: a different photo, and what morph produced for it.
-    Notice the target didn't become a copy of the reference's colours. It got the same treatment, warmer and softer highlights, but adapted to its own light.
+    Notice the target didn't become a copy of the reference's colors. It got the same treatment, warmer and softer highlights, but adapted to its own light.
     Three safety rules on the bottom: scenes with no reference keep more of their own exposure; a confidence value backs off correction on photos that are bright on purpose; and morph never clips highlights more than the reference did.
   </aside>
 </section>
@@ -1559,17 +1558,17 @@ code,
       </div>
       <div style="display:flex;flex-direction:column;gap:10px">
         <div class="metric-card"><div class="metric-num ok">−40%</div><div class="metric-label">error vs. untouched (3 refs)<br />−12% vs. copying the preset</div></div>
-        <div class="metric-card"><div class="metric-num accent">88 / 88</div><div class="metric-label">photos improved in the archived<br />normalisation study (−89.6% rmse)</div></div>
+        <div class="metric-card"><div class="metric-num accent">88 / 88</div><div class="metric-label">photos improved in the archived<br />normalization study (−89.6% rmse)</div></div>
         <div class="metric-card"><div class="metric-num">306 / 306</div><div class="metric-label">archived exports passed verification:<br />same size, nothing moved</div></div>
       </div>
     </div>
-    <div class="panel panel-tight panel-warn"><span class="panel-label">honest limits</span><p>one album (88 photos, 9 scenes) used for both tuning and testing, so this doesn't show generalisation. the normalisation test uses controlled synthetic shifts. no relighting: if the light <em>direction</em> differs, morph can't move shadows.</p></div>
+    <div class="panel panel-tight panel-warn"><span class="panel-label">honest limits</span><p>one album (88 photos, 9 scenes) used for both tuning and testing, so this doesn't show generalization. the normalization test uses controlled synthetic shifts. no relighting: if the light <em>direction</em> differs, morph can't move shadows.</p></div>
   </div>
   <aside class="notes">
-    How we measured it: we have 88 photos the photographer edited by hand. We give morph three of those edits, have it predict the other 85, and measure the colour difference from the real hand edits using CIEDE2000, the standard perceptual colour difference.
+    How we measured it: we have 88 photos the photographer edited by hand. We give morph three of those edits, have it predict the other 85, and measure the color difference from the real hand edits using CIEDE2000, the standard perceptual color difference.
     Untouched originals are 8.7 away. Copying the nearest reference's recipe, the preset approach, gets to 5.9. Morph gets 5.2, a 40 percent reduction from untouched and 12 percent better than the preset. With six references it's 4.55 versus 4.72.
-    In an earlier archived study with controlled synthetic colour shifts, normalisation improved all 88 photos.
-    Limits, to be honest: one album used for both tuning and testing, so we can't claim it generalises yet. And morph doesn't relight, so it can't move shadows.
+    In an earlier archived study with controlled synthetic color shifts, normalization improved all 88 photos.
+    Limits, to be honest: one album used for both tuning and testing, so we can't claim it generalizes yet. And morph doesn't relight, so it can't move shadows.
   </aside>
 </section>
 
@@ -1581,8 +1580,8 @@ code,
   <div class="slide-body">
     <div class="grid-3">
       <div class="panel"><span class="panel-label">ml + vision</span>
-        <ul class="clean-list"><li><strong>pytorch</strong> (cpu): differentiable renderer, adam fitting</li><li><strong>hugging face transformers</strong>: segformer ×3, dinov2</li><li><strong>opencv</strong>: sift, ecc, guided filter, resizing</li><li><strong>scikit-learn</strong>: agglomerative clustering, ari</li><li><strong>numpy / scipy</strong>: stats, colour maths</li></ul></div>
-      <div class="panel"><span class="panel-label">imaging + colour</span>
+        <ul class="clean-list"><li><strong>pytorch</strong> (cpu): differentiable renderer, adam fitting</li><li><strong>hugging face transformers</strong>: segformer ×3, dinov2</li><li><strong>opencv</strong>: sift, ecc, guided filter, resizing</li><li><strong>scikit-learn</strong>: agglomerative clustering, ari</li><li><strong>numpy / scipy</strong>: stats, color maths</li></ul></div>
+      <div class="panel"><span class="panel-label">imaging + color</span>
         <ul class="clean-list"><li><strong>rawpy</strong> (libraw): nef, cr2, arw… raw decode</li><li><strong>pillow + pillow-heif</strong>: jpeg, png, heic</li><li><strong>tifffile + imagecodecs</strong>: 16-bit tiff</li><li><strong>icc management</strong>: adobergb, p3, prophoto → srgb</li><li>cie lab, ciede2000 (our own implementation)</li></ul></div>
       <div class="panel"><span class="panel-label">app</span>
         <ul class="clean-list"><li><strong>react 19 + typescript 5.7</strong>: studio ui</li><li><strong>vite 6</strong>: dev server, proxies /api</li><li><strong>python http api</strong>: <span class="mono">react_studio.py</span> on 127.0.0.1:8643</li><li><strong>morph cli</strong>: init, suggest, reference, apply, evaluate</li><li>github actions ci · git lfs for the album</li></ul></div>
@@ -1597,7 +1596,7 @@ code,
   </div>
   <aside class="notes">
     The stack in three columns. The ML side is PyTorch and Hugging Face Transformers for the four pretrained models, OpenCV for alignment and filtering, and scikit-learn for clustering.
-    The imaging side handles real photographer files: camera RAW through LibRaw, HEIC from iPhones, 16-bit TIFF, and proper colour profile handling.
+    The imaging side handles real photographer files: camera RAW through LibRaw, HEIC from iPhones, 16-bit TIFF, and proper color profile handling.
     The app is a React and TypeScript studio served by Vite, talking to a small Python API on localhost. The same engine is available as a command-line tool.
     About half a gigabyte of model weights downloads on first run and is cached after that.
   </aside>
@@ -1635,7 +1634,7 @@ code,
         <div class="panel panel-tight"><span class="panel-label">any editor</span><p>edit in lightroom, photoshop or a phone app. crops are aligned back automatically.</p></div>
         <div class="panel panel-tight"><span class="panel-label">skip scenes</span><p>one reference is enough. other scenes borrow from the most similar one.</p></div>
         <div class="panel panel-tight"><span class="panel-label">review</span><p>before / after compare. revise a reference and re-run.</p></div>
-        <div class="panel panel-tight"><span class="panel-label">download</span><p>zip of full-res photos with exif + colour profiles kept. originals untouched.</p></div>
+        <div class="panel panel-tight"><span class="panel-label">download</span><p>zip of full-res photos with exif + color profiles kept. originals untouched.</p></div>
       </div>
     </div>
   </div>
@@ -1674,7 +1673,7 @@ code,
           <li><span class="mono">letmaik/rawpy</span> (libraw) · <span class="mono">opencv</span> · <span class="mono">scikit-learn</span> · <span class="mono">hakimel/reveal.js</span> (this deck)</li>
         </ul></div>
     </div>
-    <div class="takeaway">code: <span class="mono">github.com/abhijit-nambiar/morph</span> · benchmark: <span class="mono">experiments/segformer_comparison/</span></div>
+    <div class="takeaway">benchmark code: <span class="mono">experiments/segformer_comparison/</span></div>
   <aside class="notes">
     These are the papers and the open models we built on. All four checkpoints are public on Hugging Face. The segmentation benchmark compared against standard torchvision models and Mask2Former. The code and the benchmark are both in the repo.
   </aside>
@@ -1699,7 +1698,7 @@ code,
     </div>
   </div>
   <aside class="notes">
-    Demo checklist: run npm run dev in studio-web before the talk so the models are already downloaded. Analyse the album ahead of time; it's cached by file hash, so re-importing is instant.
+    Demo checklist: run npm run dev in studio-web before the talk so the models are already downloaded. Analyze the album ahead of time; it's cached by file hash, so re-importing is instant.
     Flow: open studio, import the album, show the scene groups and suggested references, upload a reference edit, run morph. Fitting takes about a minute or two on CPU, so talk through the fitting slide while it runs, or have a second project already finished.
     Backup if anything fails: the "view workflow" page on the landing screen shows a real worked example with no processing needed.
   </aside>
@@ -1713,9 +1712,9 @@ code,
   <div class="slide-body">
     <div class="grid-3">
       <div class="panel panel-accent"><span class="panel-label">learn the transfer</span><h3>replace k = 0.15 with a model</h3><p>train a small network on many photographers' before / after pairs to predict each region's target from dinov2 + lab stats, instead of using fixed keep factors.</p></div>
-      <div class="panel panel-accent"><span class="panel-label">learn the scenes</span><h3>metric learning on shoots</h3><p>fine-tune dinov2 contrastively ("same location" = positive pair) and learn the 0.55 / 0.2 / 0.15 / 0.1 distance weights from labelled albums.</p></div>
+      <div class="panel panel-accent"><span class="panel-label">learn the scenes</span><h3>metric learning on shoots</h3><p>fine-tune dinov2 contrastively ("same location" = positive pair) and learn the 0.55 / 0.2 / 0.15 / 0.1 distance weights from labeled albums.</p></div>
       <div class="panel panel-accent"><span class="panel-label">style embeddings</span><h3>a vector per photographer</h3><p>encode a user's past edits into a style vector, so morph can suggest a look for a new shoot before any reference is made.</p></div>
-      <div class="panel"><span class="panel-label">faster segmentation</span><h3>distil the trio into one model</h3><p>a single multi-head segformer trained on the trio's outputs: 10 regions at ~0.4 s instead of 6.3 s per photo.</p></div>
+      <div class="panel"><span class="panel-label">faster segmentation</span><h3>distill the trio into one model</h3><p>a single multi-head segformer trained on the trio's outputs: 10 regions at ~0.4 s instead of 6.3 s per photo.</p></div>
       <div class="panel"><span class="panel-label">light direction</span><h3>relighting-aware edits</h3><p>estimate illumination (intrinsic decomposition / normals) to handle shadows and gradients, not just per-region averages.</p></div>
       <div class="panel"><span class="panel-label">active references</span><h3>uncertainty → suggestions</h3><p>use adaptation_confidence and per-photo error estimates to pick the next reference that would reduce album error most.</p></div>
     </div>
@@ -1723,8 +1722,8 @@ code,
   </div>
   <aside class="notes">
     The biggest weakness is that the transfer rules, like keeping 15 percent of each photo's difference and the distance weights, are hand-designed and tuned on one album. The next step is to learn them from data: a small model trained on many photographers' before-and-after pairs, and metric learning so the clustering is trained on what "same location" means.
-    Speed: distil the three segmenters into one model. Our benchmark shows a single B0 runs at 0.4 seconds, so a distilled ten-region model could be about 15 times faster.
-    Relighting is the hard research problem: today we change colour and tone per region, but we can't move a shadow.
+    Speed: distill the three segmenters into one model. Our benchmark shows a single B0 runs at 0.4 seconds, so a distilled ten-region model could be about 15 times faster.
+    Relighting is the hard research problem: today we change color and tone per region, but we can't move a shadow.
     Active references: use our confidence signals to tell the photographer which single extra edit would help most.
     On the product side: prompt-generated references, Lightroom and LUT preset export, and a hosted API.
   </aside>
