@@ -178,7 +178,7 @@ export function DemoView({ onBack, onViewWorkflow, onOpenStudio }: DemoViewProps
           : filteredPhotos[(idx - 1 + filteredPhotos.length) % filteredPhotos.length];
       setSelectedPhotoId(next.id);
       if (filmstripRef.current && filmstripRef.current.contains(document.activeElement)) {
-        filmBtnRefs.current.get(next.id)?.focus();
+        filmBtnRefs.current.get(next.id)?.focus({ preventScroll: true });
       }
     };
     window.addEventListener("keydown", onKey);
