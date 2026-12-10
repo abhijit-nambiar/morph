@@ -235,85 +235,9 @@
   </aside>
 </section>
 
-<!-- ============ 09 segformer architecture ============ -->
-<section>
-  <div class="slide-top"><span class="slide-kicker"><strong>08</strong> / segformer architecture</span><span class="slide-brand">morph.</span></div>
-  <h2 class="slide-title">segformer: label every pixel with a transformer</h2>
-  <p class="slide-subtitle">the encoder shrinks the image in 4 stages, each with more channels. the decoder combines all 4 into a label per pixel.</p>
-  <div class="slide-body">
-    <div class="diagram-box">
-      <svg viewBox="0 0 1170 300" xmlns="http://www.w3.org/2000/svg" class="svg-text">
-        <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="rgba(255,255,255,0.5)"/></marker></defs>
-        <!-- input -->
-        <rect x="8" y="70" width="120" height="160" fill="rgba(158,197,255,0.08)" stroke="#9ec5ff"/>
-        <text x="68" y="145" fill="#fff" font-size="14" text-anchor="middle">image</text>
-        <text x="68" y="166" fill="#9ec5ff" font-size="12" text-anchor="middle">683×1024×3</text>
-        <text x="68" y="250" fill="rgba(255,255,255,.5)" font-size="11" text-anchor="middle">normalized rgb</text>
-        <line x1="132" y1="150" x2="168" y2="150" stroke="rgba(255,255,255,.5)" marker-end="url(#ar)"/>
-        <!-- encoder -->
-        <rect x="172" y="22" width="520" height="256" fill="none" stroke="rgba(255,255,255,.22)" stroke-dasharray="4 4"/>
-        <text x="182" y="40" fill="rgba(255,255,255,.6)" font-size="12">encoder · mix transformer (mit)</text>
-        <rect x="190" y="60" width="96" height="180" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.5)"/>
-        <text x="238" y="140" fill="#fff" font-size="13" text-anchor="middle">stage 1</text><text x="238" y="160" fill="#f0c674" font-size="11.5" text-anchor="middle">1/4 · 64ch</text>
-        <text x="238" y="258" fill="rgba(255,255,255,.55)" font-size="11" text-anchor="middle">171×256×64</text>
-        <rect x="314" y="90" width="96" height="120" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.5)"/>
-        <text x="362" y="145" fill="#fff" font-size="13" text-anchor="middle">stage 2</text><text x="362" y="165" fill="#f0c674" font-size="11.5" text-anchor="middle">1/8 · 128ch</text>
-        <text x="362" y="258" fill="rgba(255,255,255,.55)" font-size="11" text-anchor="middle">86×128×128</text>
-        <rect x="438" y="115" width="96" height="70" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.5)"/>
-        <text x="486" y="147" fill="#fff" font-size="13" text-anchor="middle">stage 3</text><text x="486" y="166" fill="#f0c674" font-size="11" text-anchor="middle">1/16 · 320ch</text>
-        <text x="486" y="258" fill="rgba(255,255,255,.55)" font-size="11" text-anchor="middle">43×64×320</text>
-        <rect x="562" y="130" width="96" height="40" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.5)"/>
-        <text x="610" y="148" fill="#fff" font-size="12.5" text-anchor="middle">stage 4</text><text x="610" y="164" fill="#f0c674" font-size="11" text-anchor="middle">1/32 · 512ch</text>
-        <text x="610" y="258" fill="rgba(255,255,255,.55)" font-size="11" text-anchor="middle">22×32×512</text>
-        <line x1="288" y1="150" x2="310" y2="150" stroke="rgba(255,255,255,.5)" marker-end="url(#ar)"/>
-        <line x1="412" y1="150" x2="434" y2="150" stroke="rgba(255,255,255,.5)" marker-end="url(#ar)"/>
-        <line x1="536" y1="150" x2="558" y2="150" stroke="rgba(255,255,255,.5)" marker-end="url(#ar)"/>
-        <!-- skip lines to decoder -->
-        <path d="M238,60 L238,48 L720,48" stroke="rgba(203,178,255,.6)" fill="none"/>
-        <path d="M362,90 L362,56 L720,56" stroke="rgba(203,178,255,.6)" fill="none"/>
-        <path d="M486,115 L486,64 L720,64" stroke="rgba(203,178,255,.6)" fill="none"/>
-        <path d="M610,130 L610,72 L720,72" stroke="rgba(203,178,255,.6)" fill="none"/>
-        <!-- decoder -->
-        <rect x="720" y="22" width="250" height="256" fill="rgba(203,178,255,.05)" stroke="#cbb2ff"/>
-        <text x="732" y="40" fill="#cbb2ff" font-size="12">decoder · all-mlp</text>
-        <text x="736" y="104" fill="#fff" font-size="12.5">① mlp: each stage → 768ch</text>
-        <text x="736" y="134" fill="#fff" font-size="12.5">② upsample all to 1/4 size</text>
-        <text x="736" y="164" fill="#fff" font-size="12.5">③ concat → 171×256×3072</text>
-        <text x="736" y="194" fill="#fff" font-size="12.5">④ mlp fuse → K classes</text>
-        <text x="736" y="238" fill="#cbb2ff" font-size="12">logits 171×256×K</text>
-        <line x1="972" y1="150" x2="1000" y2="150" stroke="rgba(255,255,255,.5)" marker-end="url(#ar)"/>
-        <!-- output -->
-        <rect x="1004" y="70" width="158" height="160" fill="rgba(155,224,168,.08)" stroke="#9be0a8"/>
-        <text x="1083" y="112" fill="#fff" font-size="12.5" text-anchor="middle">bilinear upsample</text>
-        <text x="1083" y="132" fill="#fff" font-size="12.5" text-anchor="middle">+ softmax</text>
-        <text x="1083" y="166" fill="#9be0a8" font-size="12" text-anchor="middle">K × 683 × 1024</text>
-        <text x="1083" y="186" fill="#9be0a8" font-size="11.5" text-anchor="middle">probability / pixel</text>
-        <text x="1083" y="250" fill="rgba(255,255,255,.5)" font-size="11" text-anchor="middle">morph adds this step</text>
-      </svg>
-    </div>
-    <div class="grid-3">
-      <div class="panel panel-tight"><span class="panel-label">overlapping patches</span><p>the image is cut into overlapping patches (7×7, stride 4), so small details like eyes and hair edges aren't split at patch borders.</p></div>
-      <div class="panel panel-tight"><span class="panel-label">efficient attention</span><p>every patch can look at the whole image. keys are spatially shrunk (×8 at stage 1) so this stays affordable at high resolution.</p></div>
-      <div class="panel panel-tight"><span class="panel-label">no position encoding</span><p>a 3×3 conv inside the feed-forward layer handles position, so <strong>any aspect ratio</strong> works: portrait, landscape, face crops.</p></div>
-    </div>
-    <div class="io-bar">
-      <div class="io-box"><span class="io-tag in">input</span><span class="io-val">683 × 1024 × 3 uint8 rgb</span><span class="io-sub">working copy, normalized by imagenet mean/std</span></div>
-      <div class="io-box"><span class="io-tag mid">inside</span><span class="io-val">4-stage pyramid: 1/4 → 1/32</span><span class="io-sub">channels 64 → 512 (b2). decoder works at 1/4 size</span></div>
-      <div class="io-box"><span class="io-tag out">output</span><span class="io-val">K × 683 × 1024 float probabilities</span><span class="io-sub">each pixel's classes sum to 1 (softmax)</span></div>
-    </div>
-  </div>
-  <aside class="notes">
-    SegFormer is a semantic segmentation model: it gives every pixel a class, like hair, face, sky or grass.
-    Left to right: the image goes into an encoder with four stages. Each stage halves the resolution and adds channels, so stage one sees fine detail at a quarter size and stage four sees the whole layout at a thirty-second size. These shapes are for our 1024 by 683 working image on the B2 model.
-    Inside each stage is a transformer, so every patch can attend to the whole image. That's why it understands context, for example that a white patch next to a face is a collar and not a cloud.
-    The decoder is deliberately simple: it brings all four stages to the same size, stacks them, and predicts K class scores per pixel at a quarter of the resolution.
-    Our addition: upsample the scores to full working size and apply softmax, so we get soft probabilities between zero and one instead of hard labels. Soft edges matter a lot for photo editing because hard edges leave halos.
-  </aside>
-</section>
-
 <!-- ============ 10 morph's three segformers ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>09</strong> / how morph uses segformer</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>08</strong> / how morph uses segformer</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">three segformers, merged into ten editable regions</h2>
   <p class="slide-subtitle">no single open model labels sky, clothes and lips. so we run three specialists and combine their probabilities in <span class="mono">segment.py</span>.</p>
   <div class="slide-body">
@@ -353,7 +277,7 @@
 
 <!-- ============ 11 segmentation alternatives ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>10</strong> / which segmenter? the candidates</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>09</strong> / which segmenter? the candidates</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">we benchmarked 7 options on our real 88-photo album</h2>
   <p class="slide-subtitle">same pipeline each time (dinov2 → clustering), swapping only the mask source. ground truth: 9 hand-labeled scenes. cpu, 8 cores.</p>
   <div class="slide-body">
@@ -384,7 +308,7 @@
 
 <!-- ============ 12 benchmark results: clustering ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>11</strong> / results · clustering</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>10</strong> / results · clustering</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">masking people helps a lot. which segmenter you use matters less.</h2>
   <p class="slide-subtitle">every segmenter beats "no segmentation". on clustering alone they tie, because dinov2 pools over a coarse 32 × 21 patch grid.</p>
   <div class="slide-body">
@@ -409,7 +333,7 @@
 
 <!-- ============ 13 benchmark results: masks ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>12</strong> / results · masks for editing</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>11</strong> / results · masks for editing</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">where the segmenters differ: masks for editing</h2>
   <p class="slide-subtitle">cnns return one "person" blob. morph's segformers split each person into hair, skin, eyes, lips and clothes, with the sharpest edges of any option.</p>
   <div class="slide-body">
@@ -431,7 +355,7 @@
 
 <!-- ============ 14 what is dino ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>13</strong> / what is dinov2?</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>12</strong> / what is dinov2?</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">dinov2 turns a photo into a list of numbers that describes it</h2>
   <p class="slide-subtitle">a vision transformer from meta, trained on 142 m images <em>without labels</em>. photos that look alike end up with similar vectors, so comparing photos becomes comparing vectors.</p>
   <div class="slide-body">
@@ -473,7 +397,7 @@
 
 <!-- ============ 15 dino in morph ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>14</strong> / dinov2 inside morph · step by step</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>13</strong> / dinov2 inside morph · step by step</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">from pixels to patches to two scene vectors</h2>
   <p class="slide-subtitle">this is where the segformer background mask is used: it decides which patches count toward the scene vector. code: <span class="mono">Embedder.__call__</span> in <span class="mono">album.py</span>.</p>
   <div class="slide-body">
@@ -564,7 +488,7 @@
 
 <!-- ============ 16 clustering ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>15</strong> / from vectors to scenes</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>14</strong> / from vectors to scenes</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">compare every pair of photos, then merge the closest ones</h2>
   <p class="slide-subtitle">four distance signals are combined into one n × n matrix. agglomerative clustering repeatedly merges the closest groups until the next merge would be too far apart.</p>
   <div class="slide-body">
@@ -601,7 +525,7 @@
 
 <!-- ============ 17 clustering visual + suggestions ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>16</strong> / what clustering produces</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>15</strong> / what clustering produces</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">scenes, plus a suggestion for which photo to edit</h2>
   <p class="slide-subtitle">real scene groups from the 88-photo album: 12, 9, 6 and 7 photos. the red border marks the representative morph picked.</p>
   <div class="slide-body">
@@ -630,7 +554,7 @@
 
 <!-- ============ 19 fit: differentiable rendering ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>17</strong> / learning the edit · part 2: solve for the sliders</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>16</strong> / learning the edit · part 2: solve for the sliders</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">find the 192 slider values that turn the original into the edit</h2>
   <p class="slide-subtitle">our renderer is differentiable pytorch, so every slider gets a gradient: "which way gets closer to the edit?"</p>
   <div class="slide-body">
@@ -685,7 +609,7 @@
 
 <!-- ============ 20 recipe ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>18</strong> / the recipe · what was learned</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>17</strong> / the recipe · what was learned</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">the edit becomes a readable list of slider values</h2>
   <p class="slide-subtitle">real output of <span class="mono">fit_recipe()</span> on the workflow example pair. near-zero sliders are pruned, so the recipe only lists what actually changed.</p>
   <div class="slide-body">
@@ -728,7 +652,7 @@
 
 <!-- ============ 21 propagation ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>19</strong> / applying the look to the rest of the album</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>18</strong> / applying the look to the rest of the album</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">transfer the <em>result</em>, keep each photo's character</h2>
   <p class="slide-subtitle">for each new photo: blend the reference recipes, predict what each region should look like, then fine-tune the recipe until it gets there. code: <span class="mono">propagate.py</span>.</p>
   <div class="slide-body">
@@ -768,7 +692,7 @@
 
 <!-- ============ 22 propagation visual ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>20</strong> / propagation · a real example</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>19</strong> / propagation · a real example</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">one edit on the left, a new photo morphed on the right</h2>
   <p class="slide-subtitle">the target is a different photo with different framing and poses. nobody edited it by hand.</p>
   <div class="slide-body">
@@ -799,7 +723,7 @@
 
 <!-- ============ 24 results ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>21</strong> / results</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>20</strong> / results</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">closer to the photographer's real edits than copying a preset</h2>
   <p class="slide-subtitle">benchmark: 88 hand-edited photos. use k of the photographer's edits as references, predict the rest, and compare with the real hand edit. <span class="mono">morph evaluate</span></p>
   <div class="slide-body">
@@ -838,7 +762,7 @@
 
 <!-- ============ 25 tech stack ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>22</strong> / tech stack</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>21</strong> / tech stack</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">tech stack</h2>
   <p class="slide-subtitle">a python engine, a react studio, and four pretrained models. everything runs locally on cpu, and no cloud api is needed.</p>
   <div class="slide-body">
@@ -868,7 +792,7 @@
 
 <!-- ============ 26 app components + features ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>23</strong> / the final app</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>22</strong> / the final app</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">the app: morph studio</h2>
   <p class="slide-subtitle"><span class="mono">npm run dev</span> starts the engine api and the studio together. projects live in <span class="mono">runs/react-studio/</span>.</p>
   <div class="slide-body">
@@ -911,7 +835,7 @@
 
 <!-- ============ 27 sources ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>24</strong> / sources + prior work</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>23</strong> / sources + prior work</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">sources</h2>
   <p class="slide-subtitle">papers behind the models and methods, plus the open checkpoints and libraries we used.</p>
   <div class="slide-body">
@@ -945,7 +869,7 @@
 
 <!-- ============ 28 demo ============ -->
 <section class="slide-center-stage">
-  <div class="slide-top" style="width:100%"><span class="slide-kicker"><strong>25</strong> / demo</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top" style="width:100%"><span class="slide-kicker"><strong>24</strong> / demo</span><span class="slide-brand">morph.</span></div>
   <div style="margin:auto 0;display:flex;flex-direction:column;align-items:center;gap:18px;width:100%">
     <h2 class="center-display">demo</h2>
     <div class="center-sub">cd studio-web &amp;&amp; npm run dev &nbsp;→&nbsp; http://127.0.0.1:5173</div>
@@ -970,7 +894,7 @@
 
 <!-- ============ 29 future work ============ -->
 <section>
-  <div class="slide-top"><span class="slide-kicker"><strong>26</strong> / future work</span><span class="slide-brand">morph.</span></div>
+  <div class="slide-top"><span class="slide-kicker"><strong>25</strong> / future work</span><span class="slide-brand">morph.</span></div>
   <h2 class="slide-title">future work</h2>
   <p class="slide-subtitle">most of morph's adaptation rules are hand-designed and tuned on one album. the next step is to learn them from data.</p>
   <div class="slide-body">
