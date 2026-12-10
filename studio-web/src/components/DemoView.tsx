@@ -202,7 +202,7 @@ export function DemoView({ onBack, onViewWorkflow, onOpenStudio }: DemoViewProps
       <header className="topbar">
         <button type="button" className="topbar-brand" onClick={onBack}>
           <span className="topbar-wordmark">morph</span>
-          <span className="topbar-sub">interactive demo · precomputed edits</span>
+          <span className="topbar-sub">interactive demo</span>
         </button>
 
         <nav className="demo-stepper" aria-label="demo steps">
@@ -231,13 +231,13 @@ export function DemoView({ onBack, onViewWorkflow, onOpenStudio }: DemoViewProps
       <main className="container">
         {loadError && (
           <div className="panel" style={{ borderColor: "var(--danger-border)", color: "var(--danger)" }}>
-            could not load precomputed demo data: {loadError}
+            could not load demo data: {loadError}
           </div>
         )}
 
         {!manifest && !loadError && (
           <div className="panel" style={{ color: "var(--muted)" }}>
-            loading precomputed album…
+            loading album…
           </div>
         )}
 
@@ -245,10 +245,10 @@ export function DemoView({ onBack, onViewWorkflow, onOpenStudio }: DemoViewProps
           <>
             <div className="section-header">
               <div>
-                <h1 className="section-title">pre-loaded shoot ({manifest.photos.length} photos).</h1>
+                <h1 className="section-title">album ({manifest.photos.length} photos).</h1>
                 <p className="section-lead">
-                  unedited originals from a real multi-location campus shoot. click group to see how morph clusters
-                  them by lighting and location, or jump straight to review.
+                  unedited originals from a multi-location shoot. click group to cluster them by lighting and
+                  location, or jump straight to review.
                 </p>
               </div>
               <div style={{ display: "flex", gap: 10 }}>
@@ -350,8 +350,8 @@ export function DemoView({ onBack, onViewWorkflow, onOpenStudio }: DemoViewProps
               <div>
                 <h1 className="section-title">pick a reference edit.</h1>
                 <p className="section-lead">
-                  choose one of three precomputed reference looks on {manifest.reference.id}.jpg. morph fits the
-                  exact tone, color, and local adjustments before propagating across every scene.
+                  choose a reference look on {manifest.reference.id}.jpg. morph fits the exact tone, color, and local
+                  adjustments before propagating across every scene.
                 </p>
               </div>
               <button type="button" className="btn btn-primary" onClick={() => setStep("review")}>
@@ -413,8 +413,8 @@ export function DemoView({ onBack, onViewWorkflow, onOpenStudio }: DemoViewProps
               <div>
                 <h1 className="section-title">propagated album review.</h1>
                 <p className="section-lead">
-                  switch styles or scenes instantaneously — every photo below was precomputed by morph from the
-                  single reference look.
+                  switch styles or scenes to compare before and after across every photo matched from the single
+                  reference edit.
                 </p>
               </div>
               <div className="filter-pills">
@@ -541,7 +541,7 @@ export function DemoView({ onBack, onViewWorkflow, onOpenStudio }: DemoViewProps
                     ))}
                   </dl>
                   <div className="demo-preset-note">
-                    precomputed by morph from 1 reference edit ({manifest.reference.id}.jpg) and applied across all 5
+                    fitted by morph from 1 reference edit ({manifest.reference.id}.jpg) and applied across all 5
                     scenes.
                   </div>
                 </aside>
