@@ -597,3 +597,78 @@ def test_remove_reference_preserves_dotted_stem_reference(api_server):
     assert code == 200
     assert "portrait.jpg" not in state["references"]
     assert "portrait.bw.jpg" in state["references"]
+
+
+def test_unsupported_extension_checked_before_empty_body(api_server):
+    req, _, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+
+    code, res, _ = req("POST", f"/api/projects/{pid}/photos", b"", {"X-Filename": "clip.MOV"})
+    assert code == 422
+    assert res["ok"] is False
+    assert "unsupported file format (.mov)" in res["error"]
+
+
+def test_concurrent_photo_imports_and_chunked_upload(api_server, tmp_path):
+    import http.client
+    from concurrent.futures import ThreadPoolExecutor
+
+    req, _, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    samples = [_make_jpeg((40 + i * 10, 60 + i * 5, 80)) for i in range(6)]
+
+    def upload_one(idx: int):
+        return req("POST", f"/api/projects/{pid}/photos", samples[idx], {"X-Filename": f"shot_{idx}.jpg"})
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(upload_one, range(len(samples))))
+    assert all(code == 200 and body["ok"] for code, body, _ in results)
+
+    _, state, _ = req("GET", f"/api/projects/{pid}")
+    assert len(state["imported"]) == len(samples)
+
+    # Chunked transfer-encoding upload on a standalone server
+    srv = react_studio.make_server(tmp_path / "chunked-data", "127.0.0.1", 0)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        host, port = srv.server_address
+        conn = http.client.HTTPConnection(host, port, timeout=10)
+        conn.request("POST", "/api/projects")
+        proj2 = json.loads(conn.getresponse().read())
+        payload = _make_jpeg((110, 120, 130))
+        conn.putrequest("POST", f"/api/projects/{proj2['id']}/photos")
+        conn.putheader("Host", f"{host}:{port}")
+        conn.putheader("Transfer-Encoding", "chunked")
+        conn.putheader("X-Filename", "chunked.jpg")
+        conn.endheaders()
+        mid = len(payload) // 2
+        for chunk in (payload[:mid], payload[mid:]):
+            conn.send(f"{len(chunk):x}\r\n".encode() + chunk + b"\r\n")
+        conn.send(b"0\r\n\r\n")
+        resp = conn.getresponse()
+        body = json.loads(resp.read())
+        conn.close()
+        assert resp.status == 200 and body["ok"] is True and body["photo"]["name"] == "chunked.jpg"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(timeout=2)
+
+
+def test_load_preview_icc_downscales_fast_and_converts(tmp_path):
+    import imagecodecs
+    from morph.imageio import load_preview, load_rgb
+
+    src = tmp_path / "p3.jpg"
+    arr = np.full((600, 800, 3), (220, 60, 40), dtype=np.uint8)
+    Image.fromarray(arr).save(src, quality=98, icc_profile=imagecodecs.cms_profile("displayp3"))
+
+    prev = load_preview(src, 200)
+    ref = load_rgb(src, 200)
+    assert prev.shape == (150, 200, 3)
+    assert prev.dtype == np.float32
+    np.testing.assert_allclose(prev.mean(axis=(0, 1)), ref.mean(axis=(0, 1)), atol=0.02)
+

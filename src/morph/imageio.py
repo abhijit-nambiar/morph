@@ -677,7 +677,19 @@ def load_preview(path: str | Path, max_side: int = 2048) -> np.ndarray:
     Not used for analysis or export, whose colours must match the RAW rendering exactly.
     """
     if not is_raw(path):
-        return load_rgb(path, max_side)
+        _register_heif(path)
+        with Image.open(path) as im:
+            if _high_bit_depth(im):
+                return load_rgb(path, max_side)
+            profile = source_profile(im)
+            if max_side:
+                im.draft("RGB", (max_side, max_side))
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            if max_side and max(im.size) > max_side:
+                im = im.resize(fit_size(im.width, im.height, max_side), Image.LANCZOS)
+            if profile:
+                return convert(np.asarray(im), profile)
+            return np.asarray(im, dtype=np.float32) / 255.0
     import rawpy
 
     with rawpy.imread(str(path)) as raw:

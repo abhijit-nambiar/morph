@@ -281,32 +281,45 @@ class ProjectSession:
         return self._project
 
     # ---- import -------------------------------------------------------------------------------
-    def import_photo(self, raw_filename: str, data: bytes) -> dict:
-        with self.lock:
-            if (
-                self.job.get("kind") == "analyze" and self.job.get("state") in {"running", "done"}
-            ) or self._project is not None or (self.root / "project.json").exists():
-                raise RuntimeError("this album is already grouped. start a new album to add more photos.")
-            if self.job.get("state") == "running":
-                raise RuntimeError("wait for the current job to finish before importing more photos")
-            clean_name = _safe_filename(raw_filename)
-            suffix = Path(clean_name).suffix.lower()
+    def _ensure_import_allowed_locked(self) -> None:
+        if (
+            self.job.get("kind") == "analyze" and self.job.get("state") in {"running", "done"}
+        ) or self._project is not None or (self.root / "project.json").exists():
+            raise RuntimeError("this album is already grouped. start a new album to add more photos.")
+        if self.job.get("state") == "running":
+            raise RuntimeError("wait for the current job to finish before importing more photos")
 
-            if not data:
-                return self._record_unreadable(clean_name, "file is empty")
+    def import_photo(self, raw_filename: str, data: bytes) -> dict:
+        clean_name = _safe_filename(raw_filename)
+        suffix = Path(clean_name).suffix.lower()
+
+        with self.lock:
+            self._ensure_import_allowed_locked()
             if suffix not in IMAGE_SUFFIXES:
                 return self._record_unreadable(clean_name, f"unsupported file format ({suffix or 'no extension'})")
+            if not data:
+                return self._record_unreadable(clean_name, "file is empty")
 
-            tmp_dir = self.root / ".tmp_upload"
-            tmp_dir.mkdir(exist_ok=True)
-            tmp_file = tmp_dir / f"{uuid.uuid4().hex}{suffix}"
-            try:
-                tmp_file.write_bytes(data)
-                info = read_info(tmp_file)
-                preview = load_preview(tmp_file, THUMB_SIDE)
-            except Exception:  # noqa: BLE001
-                tmp_file.unlink(missing_ok=True)
+        tmp_dir = self.root / ".tmp_upload"
+        tmp_dir.mkdir(exist_ok=True)
+        tmp_file = tmp_dir / f"{uuid.uuid4().hex}{suffix}"
+        try:
+            tmp_file.write_bytes(data)
+            info = read_info(tmp_file)
+            preview = load_preview(tmp_file, THUMB_SIDE)
+            thumb_bytes = _jpeg_bytes(preview, THUMB_SIDE, quality=82)
+        except Exception:  # noqa: BLE001
+            tmp_file.unlink(missing_ok=True)
+            with self.lock:
+                self._ensure_import_allowed_locked()
                 return self._record_unreadable(clean_name, "could not decode image file")
+
+        with self.lock:
+            try:
+                self._ensure_import_allowed_locked()
+            except Exception:
+                tmp_file.unlink(missing_ok=True)
+                raise
 
             all_files = [p for p in self.originals_dir.iterdir() if p.is_file()]
             existing_lower = {p.name.lower() for p in all_files}
@@ -320,7 +333,7 @@ class ProjectSession:
             tmp_file.replace(dest)
 
             thumb_path = self.thumbs_dir / f"{stored_name}.jpg"
-            thumb_path.write_bytes(_jpeg_bytes(preview, THUMB_SIDE, quality=82))
+            thumb_path.write_bytes(thumb_bytes)
 
             entry = {
                 "name": stored_name,
@@ -988,14 +1001,35 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
         pass
 
     def _send(self, body: bytes, ctype: str = "application/json", code: int = 200, extra_headers: dict[str, str] | None = None):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        for k, v in (extra_headers or {}).items():
-            self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(body)
+        if code >= 400 and not getattr(self, "_body_read", False):
+            self._drain_body()
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for k, v in (extra_headers or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _drain_body(self) -> None:
+        """Consume unread request body before error responses to avoid TCP RST in proxies."""
+        self._body_read = True
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            return
+        if n <= 0 or n > 64 * 1024 * 1024:
+            return
+        remaining = n
+        while remaining > 0:
+            chunk = self.rfile.read(min(remaining, 65536))
+            if not chunk:
+                break
+            remaining -= len(chunk)
 
     def _attachment_disposition(self, filename: str) -> str:
         clean = "".join(char for char in filename if ord(char) >= 32 and ord(char) != 127)
@@ -1026,6 +1060,23 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
         return True
 
     def _read_body(self) -> bytes:
+        self._body_read = True
+        if "chunked" in self.headers.get("Transfer-Encoding", "").lower():
+            chunks: list[bytes] = []
+            while True:
+                line = self.rfile.readline()
+                if not line:
+                    break
+                size = int(line.split(b";", 1)[0].strip(), 16)
+                if size == 0:
+                    while True:
+                        trailer = self.rfile.readline()
+                        if not trailer or trailer in (b"\r\n", b"\n"):
+                            break
+                    break
+                chunks.append(self.rfile.read(size))
+                self.rfile.read(2)  # trailing CRLF
+            return b"".join(chunks)
         n = int(self.headers.get("Content-Length", 0))
         return self.rfile.read(n) if n > 0 else b""
 
@@ -1047,6 +1098,7 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
         return self._json({"error": "internal server error"}, 500)
 
     def do_GET(self):
+        self._body_read = True
         if not self._trusted():
             return self._json({"error": "forbidden"}, 403)
         try:
@@ -1055,6 +1107,7 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
             self._fail(e)
 
     def do_POST(self):
+        self._body_read = False
         if not self._trusted():
             return self._json({"error": "forbidden"}, 403)
         try:
@@ -1063,6 +1116,7 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
             self._fail(e)
 
     def do_DELETE(self):
+        self._body_read = False
         if not self._trusted():
             return self._json({"error": "forbidden"}, 403)
         try:
@@ -1172,6 +1226,12 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
         return self._json({"error": "not found"}, 404)
 
 
+class _StudioHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 64
+
+
 def make_server(data_dir: str | Path, host: str = "127.0.0.1", port: int = 8643) -> ThreadingHTTPServer:
     workspace = Workspace(data_dir)
 
@@ -1179,7 +1239,7 @@ def make_server(data_dir: str | Path, host: str = "127.0.0.1", port: int = 8643)
         pass
 
     _BoundHandler.workspace = workspace
-    return ThreadingHTTPServer((host, port), _BoundHandler)
+    return _StudioHTTPServer((host, port), _BoundHandler)
 
 
 def main(argv: list[str] | None = None) -> None:

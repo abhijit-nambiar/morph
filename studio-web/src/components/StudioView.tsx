@@ -522,20 +522,84 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
       setError("no files were selected");
       return;
     }
-    setUploading({ done: 0, total: files.length, current: files[0].name });
-    try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        setUploading({ done: i, total: files.length, current: file.name });
-        await uploadPhoto(project.id, file);
+    const supported = new Set(formats.map((ext) => ext.toLowerCase()));
+    const isUnsupportedExt = (name: string) => {
+      if (supported.size === 0) return false;
+      const dot = name.lastIndexOf(".");
+      const ext = dot >= 0 ? name.slice(dot).toLowerCase() : "";
+      return !supported.has(ext);
+    };
+
+    const projectIdForBatch = project.id;
+    const total = files.length;
+    const concurrency = Math.min(3, total);
+    let nextIdx = 0;
+    let done = 0;
+    let lastRefresh = Date.now();
+    let refreshInFlight = false;
+    let fatalError: string | null = null;
+    const failedFiles: string[] = [];
+
+    const refreshProjectIncremental = async () => {
+      if (refreshInFlight) return;
+      refreshInFlight = true;
+      try {
+        const fresh = await getProject(projectIdForBatch);
+        setProject(fresh);
+        setMediaVersion((v) => v + 1);
+      } catch {
+        // final refresh after batch will report if server is unreachable
+      } finally {
+        refreshInFlight = false;
+        lastRefresh = Date.now();
       }
-      setUploading({ done: files.length, total: files.length, current: "" });
-      const fresh = await getProject(project.id);
-      setProject(fresh);
-      setMediaVersion((v) => v + 1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "upload interrupted");
+    };
+
+    setUploading({ done: 0, total, current: files[0].name });
+    try {
+      const worker = async () => {
+        while (!fatalError) {
+          const i = nextIdx++;
+          if (i >= total) return;
+          const file = files[i];
+          setUploading({ done, total, current: file.name });
+          try {
+            await uploadPhoto(projectIdForBatch, file, isUnsupportedExt(file.name));
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : "upload interrupted";
+            if (msg.includes("already grouped") || msg.includes("current job")) {
+              fatalError = msg;
+              return;
+            }
+            failedFiles.push(`${file.name} (${msg})`);
+          }
+          done += 1;
+          setUploading({ done, total, current: done < total ? file.name : "" });
+          if (done < total && Date.now() - lastRefresh >= 800) {
+            void refreshProjectIncremental();
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+      if (fatalError) {
+        setError(fatalError);
+      } else if (failedFiles.length > 0) {
+        const preview = failedFiles.slice(0, 3).join(", ");
+        const extra = failedFiles.length > 3 ? ` and ${failedFiles.length - 3} more` : "";
+        setError(`could not upload ${failedFiles.length} ${failedFiles.length === 1 ? "file" : "files"}: ${preview}${extra}`);
+      }
     } finally {
+      try {
+        const fresh = await getProject(projectIdForBatch);
+        setProject(fresh);
+        setMediaVersion((v) => v + 1);
+      } catch (err) {
+        if (!fatalError && failedFiles.length === 0) {
+          setError(err instanceof Error ? err.message : "upload interrupted");
+        }
+      }
       setUploading(null);
       if (folderInputRef.current) folderInputRef.current.value = "";
       if (filesInputRef.current) filesInputRef.current.value = "";

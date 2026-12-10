@@ -37,16 +37,28 @@ export async function getJob(projectId: string): Promise<JobState> {
 
 export async function uploadPhoto(
   projectId: string,
-  file: File
+  file: File,
+  skipBody = false
 ): Promise<{ ok: boolean; filename?: string; error?: string }> {
-  const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/photos`, {
+  const url = `/api/projects/${encodeURIComponent(projectId)}/photos`;
+  const init: RequestInit = {
     method: "POST",
     headers: {
       "Content-Type": "application/octet-stream",
       "X-Filename": encodeURIComponent(file.name),
     },
-    body: file,
-  });
+    body: skipBody ? new Blob([]) : file,
+  };
+  let res: Response;
+  try {
+    res = await fetch(url, init);
+  } catch (err) {
+    // Retry once on transient loopback/proxy socket resets (e.g. Firefox NetworkError).
+    await new Promise((r) => setTimeout(r, 400));
+    res = await fetch(url, init).catch(() => {
+      throw err;
+    });
+  }
   const data = await res.json().catch(() => null);
   const isRecordedUnreadable =
     res.status === 422 &&
