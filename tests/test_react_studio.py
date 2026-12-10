@@ -662,9 +662,9 @@ def test_load_preview_icc_downscales_fast_and_converts(tmp_path):
     import imagecodecs
     from morph.imageio import load_preview, load_rgb
 
-    src = tmp_path / "p3.jpg"
+    src = tmp_path / "adobergb.jpg"
     arr = np.full((600, 800, 3), (220, 60, 40), dtype=np.uint8)
-    Image.fromarray(arr).save(src, quality=98, icc_profile=imagecodecs.cms_profile("displayp3"))
+    Image.fromarray(arr).save(src, quality=98, icc_profile=imagecodecs.cms_profile("adobergb"))
 
     prev = load_preview(src, 200)
     ref = load_rgb(src, 200)
