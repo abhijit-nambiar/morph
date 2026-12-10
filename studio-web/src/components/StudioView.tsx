@@ -326,6 +326,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
   const [project, setProject] = useState<ProjectState | null>(null);
   const [step, setStep] = useState<StudioStep>("import");
   const [formats, setFormats] = useState<string[]>([]);
+  const [formatsFromServer, setFormatsFromServer] = useState(false);
   const [busyMessage, setBusyMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -389,8 +390,14 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
   // Load supported formats once
   useEffect(() => {
     getSupportedFormats()
-      .then(setFormats)
-      .catch(() => setFormats([".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp"]));
+      .then((exts) => {
+        setFormats(exts);
+        setFormatsFromServer(true);
+      })
+      .catch(() => {
+        setFormats([".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp"]);
+        setFormatsFromServer(false);
+      });
   }, []);
 
   // Load existing project or create a fresh empty project
@@ -524,9 +531,10 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
     }
     const supported = new Set(formats.map((ext) => ext.toLowerCase()));
     const isUnsupportedExt = (name: string) => {
-      if (supported.size === 0) return false;
-      const dot = name.lastIndexOf(".");
-      const ext = dot >= 0 ? name.slice(dot).toLowerCase() : "";
+      if (!formatsFromServer || supported.size === 0) return false;
+      const trimmed = name.trim();
+      const dot = trimmed.lastIndexOf(".");
+      const ext = dot >= 0 ? trimmed.slice(dot).toLowerCase() : "";
       return !supported.has(ext);
     };
 
