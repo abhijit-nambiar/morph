@@ -3,10 +3,11 @@ import type { WorkflowExampleMeta } from "../types";
 
 interface WorkflowViewProps {
   onBack: () => void;
+  onOpenDemo: () => void;
   onOpenStudio: () => void;
 }
 
-export function WorkflowView({ onBack, onOpenStudio }: WorkflowViewProps) {
+export function WorkflowView({ onBack, onOpenDemo, onOpenStudio }: WorkflowViewProps) {
   const [meta, setMeta] = useState<WorkflowExampleMeta | null>(null);
   const [compareMode, setCompareMode] = useState<"side" | "original" | "edited">("side");
 
@@ -33,8 +34,11 @@ export function WorkflowView({ onBack, onOpenStudio }: WorkflowViewProps) {
           <button type="button" className="btn btn-ghost" onClick={onBack}>
             back
           </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenStudio}>
-            open studio
+          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenDemo}>
+            try interactive demo
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onOpenStudio}>
+            local studio
           </button>
         </div>
       </header>

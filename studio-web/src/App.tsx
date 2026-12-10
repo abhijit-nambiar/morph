@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
+import { DemoView } from "./components/DemoView";
 import { LandingView } from "./components/LandingView";
 import { StudioView } from "./components/StudioView";
 import { WorkflowView } from "./components/WorkflowView";
 
 type Route =
   | { view: "landing" }
+  | { view: "demo" }
   | { view: "workflow" }
   | { view: "studio"; projectId: string | null };
 
@@ -12,6 +14,7 @@ const LAST_PROJECT_KEY = "morph_active_project_id";
 
 function parseHash(): Route {
   const hash = window.location.hash.replace(/^#/, "");
+  if (hash === "/demo") return { view: "demo" };
   if (hash === "/workflow") return { view: "workflow" };
   if (hash === "/studio" || hash.startsWith("/studio/")) {
     const id = hash.startsWith("/studio/") ? decodeURIComponent(hash.slice("/studio/".length)) : null;
@@ -35,6 +38,8 @@ export function App() {
     setRoute(next);
     if (next.view === "landing") {
       window.location.hash = "";
+    } else if (next.view === "demo") {
+      window.location.hash = "#/demo";
     } else if (next.view === "workflow") {
       window.location.hash = "#/workflow";
     } else {
@@ -62,10 +67,21 @@ export function App() {
     setRoute({ view: "studio", projectId });
   }, []);
 
+  if (route.view === "demo") {
+    return (
+      <DemoView
+        onBack={() => navigate({ view: "landing" })}
+        onViewWorkflow={() => navigate({ view: "workflow" })}
+        onOpenStudio={handleOpenStudio}
+      />
+    );
+  }
+
   if (route.view === "workflow") {
     return (
       <WorkflowView
         onBack={() => navigate({ view: "landing" })}
+        onOpenDemo={() => navigate({ view: "demo" })}
         onOpenStudio={handleOpenStudio}
       />
     );
@@ -83,6 +99,7 @@ export function App() {
 
   return (
     <LandingView
+      onOpenDemo={() => navigate({ view: "demo" })}
       onOpenStudio={handleOpenStudio}
       onViewWorkflow={() => navigate({ view: "workflow" })}
     />

@@ -4,11 +4,12 @@ import { ParticleButterfly } from "./ParticleButterfly";
 const SEEN_KEY = "morph_landing_seen";
 
 interface LandingViewProps {
+  onOpenDemo: () => void;
   onOpenStudio: () => void;
   onViewWorkflow: () => void;
 }
 
-export function LandingView({ onOpenStudio, onViewWorkflow }: LandingViewProps) {
+export function LandingView({ onOpenDemo, onOpenStudio, onViewWorkflow }: LandingViewProps) {
   const [shouldAnimate, setShouldAnimate] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -65,11 +66,14 @@ export function LandingView({ onOpenStudio, onViewWorkflow }: LandingViewProps) 
         <h1 className="landing-wordmark">morph.</h1>
         <p className="landing-tagline">your edit, across the album.</p>
         <div className="landing-actions">
-          <button type="button" className="landing-btn landing-btn-primary" onClick={onOpenStudio}>
-            open studio
+          <button type="button" className="landing-btn landing-btn-primary" onClick={onOpenDemo}>
+            try interactive demo
           </button>
           <button type="button" className="landing-btn landing-btn-outline" onClick={onViewWorkflow}>
             view workflow
+          </button>
+          <button type="button" className="landing-btn landing-btn-outline" onClick={onOpenStudio}>
+            local studio
           </button>
         </div>
       </section>
