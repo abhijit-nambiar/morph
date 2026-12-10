@@ -163,6 +163,7 @@ class ProjectSession:
         self._project: Project | None = None
         self._suggestions = None
         self._preview_cache: dict[tuple[str, str], bytes] = {}
+        self._upload_results: dict[str, dict] = {}
 
         self.root.mkdir(parents=True, exist_ok=True)
         self.originals_dir.mkdir(exist_ok=True)
@@ -281,32 +282,61 @@ class ProjectSession:
         return self._project
 
     # ---- import -------------------------------------------------------------------------------
-    def import_photo(self, raw_filename: str, data: bytes) -> dict:
+    def _ensure_import_allowed_locked(self) -> None:
+        if (
+            self.job.get("kind") == "analyze" and self.job.get("state") in {"running", "done"}
+        ) or self._project is not None or (self.root / "project.json").exists():
+            raise RuntimeError("this album is already grouped. start a new album to add more photos.")
+        if self.job.get("state") == "running":
+            raise RuntimeError("wait for the current job to finish before importing more photos")
+
+    def import_photo(self, raw_filename: str, data: bytes, upload_id: str | None = None) -> dict:
+        clean_name = _safe_filename(raw_filename)
+        suffix = Path(clean_name).suffix.lower()
+
         with self.lock:
-            if (
-                self.job.get("kind") == "analyze" and self.job.get("state") in {"running", "done"}
-            ) or self._project is not None or (self.root / "project.json").exists():
-                raise RuntimeError("this album is already grouped. start a new album to add more photos.")
-            if self.job.get("state") == "running":
-                raise RuntimeError("wait for the current job to finish before importing more photos")
-            clean_name = _safe_filename(raw_filename)
-            suffix = Path(clean_name).suffix.lower()
-
-            if not data:
-                return self._record_unreadable(clean_name, "file is empty")
+            if upload_id and upload_id in self._upload_results:
+                return self._upload_results[upload_id]
+            self._ensure_import_allowed_locked()
             if suffix not in IMAGE_SUFFIXES:
-                return self._record_unreadable(clean_name, f"unsupported file format ({suffix or 'no extension'})")
+                res = self._record_unreadable(clean_name, f"unsupported file format ({suffix or 'no extension'})")
+                if upload_id:
+                    self._upload_results[upload_id] = res
+                return res
+            if not data:
+                res = self._record_unreadable(clean_name, "file is empty")
+                if upload_id:
+                    self._upload_results[upload_id] = res
+                return res
 
-            tmp_dir = self.root / ".tmp_upload"
-            tmp_dir.mkdir(exist_ok=True)
-            tmp_file = tmp_dir / f"{uuid.uuid4().hex}{suffix}"
-            try:
-                tmp_file.write_bytes(data)
-                info = read_info(tmp_file)
-                preview = load_preview(tmp_file, THUMB_SIDE)
-            except Exception:  # noqa: BLE001
+        tmp_dir = self.root / ".tmp_upload"
+        tmp_dir.mkdir(exist_ok=True)
+        tmp_file = tmp_dir / f"{uuid.uuid4().hex}{suffix}"
+        try:
+            tmp_file.write_bytes(data)
+            info = read_info(tmp_file)
+            preview = load_preview(tmp_file, THUMB_SIDE)
+            thumb_bytes = _jpeg_bytes(preview, THUMB_SIDE, quality=82)
+        except Exception:  # noqa: BLE001
+            tmp_file.unlink(missing_ok=True)
+            with self.lock:
+                if upload_id and upload_id in self._upload_results:
+                    return self._upload_results[upload_id]
+                self._ensure_import_allowed_locked()
+                res = self._record_unreadable(clean_name, "could not decode image file")
+                if upload_id:
+                    self._upload_results[upload_id] = res
+                return res
+
+        with self.lock:
+            if upload_id and upload_id in self._upload_results:
                 tmp_file.unlink(missing_ok=True)
-                return self._record_unreadable(clean_name, "could not decode image file")
+                return self._upload_results[upload_id]
+            try:
+                self._ensure_import_allowed_locked()
+            except Exception:
+                tmp_file.unlink(missing_ok=True)
+                raise
 
             all_files = [p for p in self.originals_dir.iterdir() if p.is_file()]
             existing_lower = {p.name.lower() for p in all_files}
@@ -320,7 +350,7 @@ class ProjectSession:
             tmp_file.replace(dest)
 
             thumb_path = self.thumbs_dir / f"{stored_name}.jpg"
-            thumb_path.write_bytes(_jpeg_bytes(preview, THUMB_SIDE, quality=82))
+            thumb_path.write_bytes(thumb_bytes)
 
             entry = {
                 "name": stored_name,
@@ -332,7 +362,10 @@ class ProjectSession:
             }
             self.meta["imported"].append(entry)
             self._save_meta()
-            return {"ok": True, "photo": entry}
+            res = {"ok": True, "photo": entry}
+            if upload_id:
+                self._upload_results[upload_id] = res
+            return res
 
     def _record_unreadable(self, filename: str, reason: str) -> dict:
         item = {"filename": filename, "reason": reason}
@@ -988,14 +1021,35 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
         pass
 
     def _send(self, body: bytes, ctype: str = "application/json", code: int = 200, extra_headers: dict[str, str] | None = None):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        for k, v in (extra_headers or {}).items():
-            self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(body)
+        if code >= 400 and not getattr(self, "_body_read", False):
+            self._drain_body()
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for k, v in (extra_headers or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _drain_body(self) -> None:
+        """Consume unread request body before error responses to avoid TCP RST in proxies."""
+        self._body_read = True
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            return
+        if n <= 0 or n > 64 * 1024 * 1024:
+            return
+        remaining = n
+        while remaining > 0:
+            chunk = self.rfile.read(min(remaining, 65536))
+            if not chunk:
+                break
+            remaining -= len(chunk)
 
     def _attachment_disposition(self, filename: str) -> str:
         clean = "".join(char for char in filename if ord(char) >= 32 and ord(char) != 127)
@@ -1026,8 +1080,34 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
         return True
 
     def _read_body(self) -> bytes:
+        self._body_read = True
+        if "chunked" in self.headers.get("Transfer-Encoding", "").lower():
+            chunks: list[bytes] = []
+            while True:
+                line = self.rfile.readline()
+                if not line:
+                    raise ConnectionResetError("incomplete chunked request body")
+                size = int(line.split(b";", 1)[0].strip(), 16)
+                if size == 0:
+                    while True:
+                        trailer = self.rfile.readline()
+                        if not trailer or trailer in (b"\r\n", b"\n"):
+                            break
+                    break
+                chunk = self.rfile.read(size)
+                if len(chunk) < size:
+                    raise ConnectionResetError("incomplete chunked request body")
+                chunks.append(chunk)
+                if len(self.rfile.read(2)) < 2:
+                    raise ConnectionResetError("incomplete chunked request body")
+            return b"".join(chunks)
         n = int(self.headers.get("Content-Length", 0))
-        return self.rfile.read(n) if n > 0 else b""
+        if n <= 0:
+            return b""
+        data = self.rfile.read(n)
+        if len(data) < n:
+            raise ConnectionResetError("incomplete request body")
+        return data
 
     def _read_json(self) -> dict:
         raw = self._read_body()
@@ -1047,6 +1127,7 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
         return self._json({"error": "internal server error"}, 500)
 
     def do_GET(self):
+        self._body_read = True
         if not self._trusted():
             return self._json({"error": "forbidden"}, 403)
         try:
@@ -1055,14 +1136,18 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
             self._fail(e)
 
     def do_POST(self):
+        self._body_read = False
         if not self._trusted():
             return self._json({"error": "forbidden"}, 403)
         try:
             self._handle_post()
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except Exception as e:  # noqa: BLE001
             self._fail(e)
 
     def do_DELETE(self):
+        self._body_read = False
         if not self._trusted():
             return self._json({"error": "forbidden"}, 403)
         try:
@@ -1136,8 +1221,9 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
             action = parts[3]
             if action == "photos" and len(parts) == 4:
                 raw_name = unquote(self.headers.get("X-Filename", "photo.jpg"))
+                upload_id = self.headers.get("X-Upload-Id") or None
                 data = self._read_body()
-                res = sess.import_photo(raw_name, data)
+                res = sess.import_photo(raw_name, data, upload_id=upload_id)
                 return self._json(res, 200 if res["ok"] else 422)
             if action == "analyze" and len(parts) == 4:
                 return self._json(sess.start_analysis())
@@ -1172,6 +1258,12 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
         return self._json({"error": "not found"}, 404)
 
 
+class _StudioHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 64
+
+
 def make_server(data_dir: str | Path, host: str = "127.0.0.1", port: int = 8643) -> ThreadingHTTPServer:
     workspace = Workspace(data_dir)
 
@@ -1179,7 +1271,7 @@ def make_server(data_dir: str | Path, host: str = "127.0.0.1", port: int = 8643)
         pass
 
     _BoundHandler.workspace = workspace
-    return ThreadingHTTPServer((host, port), _BoundHandler)
+    return _StudioHTTPServer((host, port), _BoundHandler)
 
 
 def main(argv: list[str] | None = None) -> None:

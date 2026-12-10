@@ -326,6 +326,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
   const [project, setProject] = useState<ProjectState | null>(null);
   const [step, setStep] = useState<StudioStep>("import");
   const [formats, setFormats] = useState<string[]>([]);
+  const [formatsFromServer, setFormatsFromServer] = useState(false);
   const [busyMessage, setBusyMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -389,8 +390,14 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
   // Load supported formats once
   useEffect(() => {
     getSupportedFormats()
-      .then(setFormats)
-      .catch(() => setFormats([".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp"]));
+      .then((exts) => {
+        setFormats(exts);
+        setFormatsFromServer(true);
+      })
+      .catch(() => {
+        setFormats([".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp"]);
+        setFormatsFromServer(false);
+      });
   }, []);
 
   // Load existing project or create a fresh empty project
@@ -522,20 +529,85 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
       setError("no files were selected");
       return;
     }
-    setUploading({ done: 0, total: files.length, current: files[0].name });
-    try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        setUploading({ done: i, total: files.length, current: file.name });
-        await uploadPhoto(project.id, file);
+    const supported = new Set(formats.map((ext) => ext.toLowerCase()));
+    const isUnsupportedExt = (name: string) => {
+      if (!formatsFromServer || supported.size === 0) return false;
+      const trimmed = name.trim();
+      const dot = trimmed.lastIndexOf(".");
+      const ext = dot >= 0 ? trimmed.slice(dot).toLowerCase() : "";
+      return !supported.has(ext);
+    };
+
+    const projectIdForBatch = project.id;
+    const total = files.length;
+    const concurrency = Math.min(3, total);
+    let nextIdx = 0;
+    let done = 0;
+    let lastRefresh = Date.now();
+    let refreshInFlight = false;
+    let fatalError: string | null = null;
+    const failedFiles: string[] = [];
+
+    const refreshProjectIncremental = async () => {
+      if (refreshInFlight) return;
+      refreshInFlight = true;
+      try {
+        const fresh = await getProject(projectIdForBatch);
+        setProject(fresh);
+        setMediaVersion((v) => v + 1);
+      } catch {
+        // final refresh after batch will report if server is unreachable
+      } finally {
+        refreshInFlight = false;
+        lastRefresh = Date.now();
       }
-      setUploading({ done: files.length, total: files.length, current: "" });
-      const fresh = await getProject(project.id);
-      setProject(fresh);
-      setMediaVersion((v) => v + 1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "upload interrupted");
+    };
+
+    setUploading({ done: 0, total, current: files[0].name });
+    try {
+      const worker = async () => {
+        while (!fatalError) {
+          const i = nextIdx++;
+          if (i >= total) return;
+          const file = files[i];
+          setUploading({ done, total, current: file.name });
+          try {
+            await uploadPhoto(projectIdForBatch, file, isUnsupportedExt(file.name));
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : "upload interrupted";
+            if (msg.includes("already grouped") || msg.includes("current job")) {
+              fatalError = msg;
+              return;
+            }
+            failedFiles.push(`${file.name} (${msg})`);
+          }
+          done += 1;
+          setUploading({ done, total, current: done < total ? file.name : "" });
+          if (done < total && Date.now() - lastRefresh >= 800) {
+            void refreshProjectIncremental();
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+      if (fatalError) {
+        setError(fatalError);
+      } else if (failedFiles.length > 0) {
+        const preview = failedFiles.slice(0, 3).join(", ");
+        const extra = failedFiles.length > 3 ? ` and ${failedFiles.length - 3} more` : "";
+        setError(`could not upload ${failedFiles.length} ${failedFiles.length === 1 ? "file" : "files"}: ${preview}${extra}`);
+      }
     } finally {
+      try {
+        const fresh = await getProject(projectIdForBatch);
+        setProject(fresh);
+        setMediaVersion((v) => v + 1);
+      } catch (err) {
+        if (!fatalError && failedFiles.length === 0) {
+          setError(err instanceof Error ? err.message : "upload interrupted");
+        }
+      }
       setUploading(null);
       if (folderInputRef.current) folderInputRef.current.value = "";
       if (filesInputRef.current) filesInputRef.current.value = "";
@@ -543,7 +615,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
   };
 
   const handleStartAnalyze = async () => {
-    if (!project) return;
+    if (!project || uploading) return;
     setError(null);
     try {
       const job = await startAnalyze(project.id);
@@ -667,6 +739,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
 
   const canVisitStep = (target: StudioStep): boolean => {
     if (!project) return target === "import";
+    if (uploading) return target === "import";
     if (project.job.state === "running") {
       return (project.job.kind === "analyze" && target === "group") || (project.job.kind === "apply" && target === "review");
     }
@@ -905,7 +978,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
               <div className="alert alert-error">
                 <div>analysis failed: {project.job.error || "unexpected error"}</div>
                 <div style={{ marginTop: 12, display: "flex", gap: 10 }}>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={handleStartAnalyze}>
+                  <button type="button" className="btn btn-primary btn-sm" disabled={Boolean(uploading) || isJobRunning} onClick={handleStartAnalyze}>
                     retry analysis
                   </button>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStep("import")}>
@@ -921,7 +994,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                   {project.imported.length} imported {project.imported.length === 1 ? "photo" : "photos"} waiting for
                   analysis.
                 </span>
-                <button type="button" className="btn btn-primary" onClick={handleStartAnalyze}>
+                <button type="button" className="btn btn-primary" disabled={Boolean(uploading) || isJobRunning} onClick={handleStartAnalyze}>
                   start analysis
                 </button>
               </div>
