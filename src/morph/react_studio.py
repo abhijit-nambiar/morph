@@ -1086,7 +1086,7 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
             while True:
                 line = self.rfile.readline()
                 if not line:
-                    break
+                    raise ConnectionResetError("incomplete chunked request body")
                 size = int(line.split(b";", 1)[0].strip(), 16)
                 if size == 0:
                     while True:
@@ -1094,11 +1094,20 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
                         if not trailer or trailer in (b"\r\n", b"\n"):
                             break
                     break
-                chunks.append(self.rfile.read(size))
-                self.rfile.read(2)  # trailing CRLF
+                chunk = self.rfile.read(size)
+                if len(chunk) < size:
+                    raise ConnectionResetError("incomplete chunked request body")
+                chunks.append(chunk)
+                if len(self.rfile.read(2)) < 2:
+                    raise ConnectionResetError("incomplete chunked request body")
             return b"".join(chunks)
         n = int(self.headers.get("Content-Length", 0))
-        return self.rfile.read(n) if n > 0 else b""
+        if n <= 0:
+            return b""
+        data = self.rfile.read(n)
+        if len(data) < n:
+            raise ConnectionResetError("incomplete request body")
+        return data
 
     def _read_json(self) -> dict:
         raw = self._read_body()
@@ -1132,6 +1141,8 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
             return self._json({"error": "forbidden"}, 403)
         try:
             self._handle_post()
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except Exception as e:  # noqa: BLE001
             self._fail(e)
 

@@ -689,3 +689,54 @@ def test_retried_upload_with_same_id_does_not_duplicate(api_server):
     assert len(state["imported"]) == 1
 
 
+def test_truncated_upload_is_ignored_so_retry_succeeds(tmp_path):
+    import socket
+
+    srv = react_studio.make_server(tmp_path / "trunc-data", "127.0.0.1", 0)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        host, port = srv.server_address
+        import http.client
+
+        conn = http.client.HTTPConnection(host, port, timeout=10)
+        conn.request("POST", "/api/projects")
+        pid = json.loads(conn.getresponse().read())["id"]
+        conn.close()
+
+        payload = _make_jpeg((90, 100, 110))
+        # Send truncated body (claims full Content-Length, closes after half)
+        with socket.create_connection((host, port), timeout=5) as sock:
+            raw_req = (
+                f"POST /api/projects/{pid}/photos HTTP/1.0\r\n"
+                f"Host: {host}:{port}\r\n"
+                f"Content-Length: {len(payload)}\r\n"
+                f"X-Filename: retry.jpg\r\n"
+                f"X-Upload-Id: trunc-key-1\r\n\r\n"
+            ).encode() + payload[: len(payload) // 2]
+            sock.sendall(raw_req)
+        time.sleep(0.1)
+
+        # Retry with the same X-Upload-Id and complete body should import cleanly
+        conn = http.client.HTTPConnection(host, port, timeout=10)
+        conn.request(
+            "POST",
+            f"/api/projects/{pid}/photos",
+            body=payload,
+            headers={"X-Filename": "retry.jpg", "X-Upload-Id": "trunc-key-1"},
+        )
+        resp = conn.getresponse()
+        body = json.loads(resp.read())
+        assert resp.status == 200 and body["ok"] is True and body["photo"]["name"] == "retry.jpg"
+        conn.request("GET", f"/api/projects/{pid}")
+        state = json.loads(conn.getresponse().read())
+        conn.close()
+        assert len(state["imported"]) == 1
+        assert state["unreadable"] == []
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join(timeout=2)
+
+
+
