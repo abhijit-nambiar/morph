@@ -607,7 +607,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
   };
 
   const handleStartAnalyze = async () => {
-    if (!project) return;
+    if (!project || uploading) return;
     setError(null);
     try {
       const job = await startAnalyze(project.id);
@@ -731,6 +731,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
 
   const canVisitStep = (target: StudioStep): boolean => {
     if (!project) return target === "import";
+    if (uploading) return target === "import";
     if (project.job.state === "running") {
       return (project.job.kind === "analyze" && target === "group") || (project.job.kind === "apply" && target === "review");
     }
@@ -969,7 +970,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
               <div className="alert alert-error">
                 <div>analysis failed: {project.job.error || "unexpected error"}</div>
                 <div style={{ marginTop: 12, display: "flex", gap: 10 }}>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={handleStartAnalyze}>
+                  <button type="button" className="btn btn-primary btn-sm" disabled={Boolean(uploading) || isJobRunning} onClick={handleStartAnalyze}>
                     retry analysis
                   </button>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStep("import")}>
@@ -985,7 +986,7 @@ export function StudioView({ projectId, onProjectChange, onGoLanding }: StudioVi
                   {project.imported.length} imported {project.imported.length === 1 ? "photo" : "photos"} waiting for
                   analysis.
                 </span>
-                <button type="button" className="btn btn-primary" onClick={handleStartAnalyze}>
+                <button type="button" className="btn btn-primary" disabled={Boolean(uploading) || isJobRunning} onClick={handleStartAnalyze}>
                   start analysis
                 </button>
               </div>
