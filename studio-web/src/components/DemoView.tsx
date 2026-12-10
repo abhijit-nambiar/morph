@@ -262,6 +262,7 @@ export function DemoView({ onBack, onViewWorkflow, onOpenStudio }: DemoViewProps
                   type="button"
                   className="photo-card demo-card-btn"
                   onClick={() => {
+                    setSceneFilter("all");
                     setSelectedPhotoId(photo.id);
                     setStep("review");
                   }}
