@@ -1,0 +1,569 @@
+{
+  "hero": "DSC_0995-22",
+  "styles": [
+    {
+      "id": "sunlit",
+      "name": "sunlit editorial",
+      "description": "warm light, open shadows, restrained blues.",
+      "settings": {
+        "tone_exposure": 0.22,
+        "tone_contrast": 0.24,
+        "tone_shadows": 0.3,
+        "tone_highlights": -0.26,
+        "tone_temperature": 0.22,
+        "cool_saturation": -0.28,
+        "warm_saturation": -0.08
+      }
+    },
+    {
+      "id": "coastal",
+      "name": "coastal cool",
+      "description": "cooler color, crisp contrast and deep blue skies.",
+      "settings": {
+        "tone_exposure": 0.08,
+        "tone_contrast": 0.38,
+        "tone_shadows": 0.12,
+        "tone_highlights": -0.22,
+        "tone_temperature": -0.22,
+        "cool_saturation": 0.18,
+        "warm_saturation": -0.12
+      }
+    },
+    {
+      "id": "soft-film",
+      "name": "soft film",
+      "description": "soft contrast, lifted shadows and muted color.",
+      "settings": {
+        "tone_exposure": 0.12,
+        "tone_contrast": -0.4,
+        "tone_shadows": 0.36,
+        "tone_highlights": -0.32,
+        "tone_temperature": 0.07,
+        "cool_saturation": -0.35,
+        "warm_saturation": -0.22
+      }
+    }
+  ],
+  "reference": {
+    "id": "DSC_0995-22",
+    "source": "/demo-showcase/ref-DSC_0995-22-source.jpg",
+    "styles": {
+      "sunlit": {
+        "target": "/demo-showcase/ref-sunlit-target.jpg",
+        "result": "/demo-showcase/ref-sunlit-result.jpg"
+      },
+      "coastal": {
+        "target": "/demo-showcase/ref-coastal-target.jpg",
+        "result": "/demo-showcase/ref-coastal-result.jpg"
+      },
+      "soft-film": {
+        "target": "/demo-showcase/ref-soft-film-target.jpg",
+        "result": "/demo-showcase/ref-soft-film-result.jpg"
+      }
+    }
+  },
+  "scenes": [
+    {
+      "id": "scene-02",
+      "label": "library steps",
+      "reference": "DSC_0995-22",
+      "photos": [
+        "DSC_0995-22",
+        "DSC_0965-16",
+        "DSC_0990-20",
+        "DSC_0993-21"
+      ],
+      "totalInFullAlbum": 7
+    },
+    {
+      "id": "scene-01",
+      "label": "south hall \u00b7 doorway",
+      "reference": "DSC_0906-4",
+      "photos": [
+        "DSC_0906-4",
+        "DSC_0901-1",
+        "DSC_0904-2",
+        "DSC_0905-3"
+      ],
+      "totalInFullAlbum": 12
+    },
+    {
+      "id": "scene-02-lawn",
+      "label": "campanile lawn",
+      "reference": "DSC_0958-15",
+      "photos": [
+        "DSC_0958-15",
+        "DSC_0947-13",
+        "DSC_0948-14",
+        "DSC_0970-17"
+      ],
+      "totalInFullAlbum": 6
+    },
+    {
+      "id": "scene-03",
+      "label": "campanile \u00b7 terrace",
+      "reference": "DSC_1037-31",
+      "photos": [
+        "DSC_1037-31",
+        "DSC_1021-26",
+        "DSC_1026-27",
+        "DSC_1028-28"
+      ],
+      "totalInFullAlbum": 7
+    },
+    {
+      "id": "scene-05",
+      "label": "library \u00b7 balustrade",
+      "reference": "DSC_1111-45",
+      "photos": [
+        "DSC_1111-45",
+        "DSC_1070-35",
+        "DSC_1074-36",
+        "DSC_1083-37"
+      ],
+      "totalInFullAlbum": 9
+    }
+  ],
+  "photos": [
+    {
+      "id": "DSC_0995-22",
+      "name": "DSC_0995-22.jpg",
+      "scene": "scene-02",
+      "isReference": true,
+      "source": "/demo-showcase/DSC_0995-22-source.jpg",
+      "thumb": "/demo-showcase/DSC_0995-22-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_0995-22-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_0995-22-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_0995-22-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_0995-22-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_0995-22-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_0995-22-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_0965-16",
+      "name": "DSC_0965-16.jpg",
+      "scene": "scene-02",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_0965-16-source.jpg",
+      "thumb": "/demo-showcase/DSC_0965-16-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_0965-16-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_0965-16-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_0965-16-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_0965-16-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_0965-16-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_0965-16-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_0990-20",
+      "name": "DSC_0990-20.jpg",
+      "scene": "scene-02",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_0990-20-source.jpg",
+      "thumb": "/demo-showcase/DSC_0990-20-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_0990-20-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_0990-20-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_0990-20-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_0990-20-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_0990-20-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_0990-20-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_0993-21",
+      "name": "DSC_0993-21.jpg",
+      "scene": "scene-02",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_0993-21-source.jpg",
+      "thumb": "/demo-showcase/DSC_0993-21-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_0993-21-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_0993-21-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_0993-21-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_0993-21-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_0993-21-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_0993-21-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_0906-4",
+      "name": "DSC_0906-4.jpg",
+      "scene": "scene-01",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_0906-4-source.jpg",
+      "thumb": "/demo-showcase/DSC_0906-4-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_0906-4-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_0906-4-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_0906-4-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_0906-4-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_0906-4-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_0906-4-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_0901-1",
+      "name": "DSC_0901-1.jpg",
+      "scene": "scene-01",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_0901-1-source.jpg",
+      "thumb": "/demo-showcase/DSC_0901-1-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_0901-1-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_0901-1-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_0901-1-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_0901-1-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_0901-1-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_0901-1-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_0904-2",
+      "name": "DSC_0904-2.jpg",
+      "scene": "scene-01",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_0904-2-source.jpg",
+      "thumb": "/demo-showcase/DSC_0904-2-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_0904-2-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_0904-2-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_0904-2-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_0904-2-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_0904-2-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_0904-2-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_0905-3",
+      "name": "DSC_0905-3.jpg",
+      "scene": "scene-01",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_0905-3-source.jpg",
+      "thumb": "/demo-showcase/DSC_0905-3-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_0905-3-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_0905-3-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_0905-3-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_0905-3-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_0905-3-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_0905-3-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_0958-15",
+      "name": "DSC_0958-15.jpg",
+      "scene": "scene-02-lawn",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_0958-15-source.jpg",
+      "thumb": "/demo-showcase/DSC_0958-15-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_0958-15-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_0958-15-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_0958-15-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_0958-15-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_0958-15-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_0958-15-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_0947-13",
+      "name": "DSC_0947-13.jpg",
+      "scene": "scene-02-lawn",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_0947-13-source.jpg",
+      "thumb": "/demo-showcase/DSC_0947-13-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_0947-13-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_0947-13-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_0947-13-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_0947-13-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_0947-13-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_0947-13-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_0948-14",
+      "name": "DSC_0948-14.jpg",
+      "scene": "scene-02-lawn",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_0948-14-source.jpg",
+      "thumb": "/demo-showcase/DSC_0948-14-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_0948-14-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_0948-14-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_0948-14-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_0948-14-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_0948-14-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_0948-14-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_0970-17",
+      "name": "DSC_0970-17.jpg",
+      "scene": "scene-02-lawn",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_0970-17-source.jpg",
+      "thumb": "/demo-showcase/DSC_0970-17-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_0970-17-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_0970-17-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_0970-17-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_0970-17-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_0970-17-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_0970-17-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_1037-31",
+      "name": "DSC_1037-31.jpg",
+      "scene": "scene-03",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_1037-31-source.jpg",
+      "thumb": "/demo-showcase/DSC_1037-31-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_1037-31-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_1037-31-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_1037-31-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_1037-31-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_1037-31-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_1037-31-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_1021-26",
+      "name": "DSC_1021-26.jpg",
+      "scene": "scene-03",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_1021-26-source.jpg",
+      "thumb": "/demo-showcase/DSC_1021-26-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_1021-26-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_1021-26-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_1021-26-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_1021-26-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_1021-26-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_1021-26-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_1026-27",
+      "name": "DSC_1026-27.jpg",
+      "scene": "scene-03",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_1026-27-source.jpg",
+      "thumb": "/demo-showcase/DSC_1026-27-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_1026-27-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_1026-27-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_1026-27-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_1026-27-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_1026-27-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_1026-27-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_1028-28",
+      "name": "DSC_1028-28.jpg",
+      "scene": "scene-03",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_1028-28-source.jpg",
+      "thumb": "/demo-showcase/DSC_1028-28-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_1028-28-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_1028-28-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_1028-28-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_1028-28-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_1028-28-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_1028-28-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_1111-45",
+      "name": "DSC_1111-45.jpg",
+      "scene": "scene-05",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_1111-45-source.jpg",
+      "thumb": "/demo-showcase/DSC_1111-45-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_1111-45-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_1111-45-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_1111-45-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_1111-45-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_1111-45-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_1111-45-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_1070-35",
+      "name": "DSC_1070-35.jpg",
+      "scene": "scene-05",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_1070-35-source.jpg",
+      "thumb": "/demo-showcase/DSC_1070-35-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_1070-35-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_1070-35-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_1070-35-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_1070-35-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_1070-35-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_1070-35-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_1074-36",
+      "name": "DSC_1074-36.jpg",
+      "scene": "scene-05",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_1074-36-source.jpg",
+      "thumb": "/demo-showcase/DSC_1074-36-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_1074-36-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_1074-36-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_1074-36-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_1074-36-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_1074-36-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_1074-36-soft-film-thumb.jpg"
+        }
+      }
+    },
+    {
+      "id": "DSC_1083-37",
+      "name": "DSC_1083-37.jpg",
+      "scene": "scene-05",
+      "isReference": false,
+      "source": "/demo-showcase/DSC_1083-37-source.jpg",
+      "thumb": "/demo-showcase/DSC_1083-37-thumb.jpg",
+      "styles": {
+        "sunlit": {
+          "result": "/demo-showcase/DSC_1083-37-sunlit.jpg",
+          "thumb": "/demo-showcase/DSC_1083-37-sunlit-thumb.jpg"
+        },
+        "coastal": {
+          "result": "/demo-showcase/DSC_1083-37-coastal.jpg",
+          "thumb": "/demo-showcase/DSC_1083-37-coastal-thumb.jpg"
+        },
+        "soft-film": {
+          "result": "/demo-showcase/DSC_1083-37-soft-film.jpg",
+          "thumb": "/demo-showcase/DSC_1083-37-soft-film-thumb.jpg"
+        }
+      }
+    }
+  ]
+}
