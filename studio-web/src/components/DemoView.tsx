@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type DemoStep = "album" | "scenes" | "reference" | "review";
 type StyleId = "sunlit" | "coastal" | "soft-film";
@@ -121,6 +121,8 @@ export function DemoView({ onBack, onViewWorkflow, onOpenStudio }: DemoViewProps
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [compareMode, setCompareMode] = useState<CompareMode>("split");
   const [showPreset, setShowPreset] = useState<boolean>(true);
+  const filmstripRef = useRef<HTMLDivElement | null>(null);
+  const filmBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   useEffect(() => {
     let active = true;
@@ -168,11 +170,15 @@ export function DemoView({ onBack, onViewWorkflow, onOpenStudio }: DemoViewProps
     if (step !== "review" || filteredPhotos.length === 0 || !selectedPhoto) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
       const idx = filteredPhotos.findIndex((p) => p.id === selectedPhoto.id);
-      if (e.key === "ArrowRight") {
-        setSelectedPhotoId(filteredPhotos[(idx + 1) % filteredPhotos.length].id);
-      } else if (e.key === "ArrowLeft") {
-        setSelectedPhotoId(filteredPhotos[(idx - 1 + filteredPhotos.length) % filteredPhotos.length].id);
+      const next =
+        e.key === "ArrowRight"
+          ? filteredPhotos[(idx + 1) % filteredPhotos.length]
+          : filteredPhotos[(idx - 1 + filteredPhotos.length) % filteredPhotos.length];
+      setSelectedPhotoId(next.id);
+      if (filmstripRef.current && filmstripRef.current.contains(document.activeElement)) {
+        filmBtnRefs.current.get(next.id)?.focus();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -542,12 +548,16 @@ export function DemoView({ onBack, onViewWorkflow, onOpenStudio }: DemoViewProps
               )}
             </div>
 
-            <div className="demo-filmstrip" role="listbox" aria-label="album photos">
+            <div ref={filmstripRef} className="demo-filmstrip" role="listbox" aria-label="album photos">
               {filteredPhotos.map((p) => {
                 const active = p.id === selectedPhoto.id;
                 return (
                   <button
                     key={p.id}
+                    ref={(el) => {
+                      if (el) filmBtnRefs.current.set(p.id, el);
+                      else filmBtnRefs.current.delete(p.id);
+                    }}
                     type="button"
                     role="option"
                     aria-selected={active}
