@@ -672,3 +672,20 @@ def test_load_preview_icc_downscales_fast_and_converts(tmp_path):
     assert prev.dtype == np.float32
     np.testing.assert_allclose(prev.mean(axis=(0, 1)), ref.mean(axis=(0, 1)), atol=0.02)
 
+
+def test_retried_upload_with_same_id_does_not_duplicate(api_server):
+    req, _, _ = api_server
+    _, project, _ = req("POST", "/api/projects")
+    pid = project["id"]
+    payload = _make_jpeg((90, 100, 110))
+    headers = {"X-Filename": "DSC_001.jpg", "X-Upload-Id": "retry-key-123"}
+
+    c1, r1, _ = req("POST", f"/api/projects/{pid}/photos", payload, headers)
+    c2, r2, _ = req("POST", f"/api/projects/{pid}/photos", payload, headers)
+    assert c1 == 200 and c2 == 200
+    assert r1 == r2
+
+    _, state, _ = req("GET", f"/api/projects/{pid}")
+    assert len(state["imported"]) == 1
+
+

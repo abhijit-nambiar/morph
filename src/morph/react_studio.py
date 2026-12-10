@@ -163,6 +163,7 @@ class ProjectSession:
         self._project: Project | None = None
         self._suggestions = None
         self._preview_cache: dict[tuple[str, str], bytes] = {}
+        self._upload_results: dict[str, dict] = {}
 
         self.root.mkdir(parents=True, exist_ok=True)
         self.originals_dir.mkdir(exist_ok=True)
@@ -289,16 +290,24 @@ class ProjectSession:
         if self.job.get("state") == "running":
             raise RuntimeError("wait for the current job to finish before importing more photos")
 
-    def import_photo(self, raw_filename: str, data: bytes) -> dict:
+    def import_photo(self, raw_filename: str, data: bytes, upload_id: str | None = None) -> dict:
         clean_name = _safe_filename(raw_filename)
         suffix = Path(clean_name).suffix.lower()
 
         with self.lock:
+            if upload_id and upload_id in self._upload_results:
+                return self._upload_results[upload_id]
             self._ensure_import_allowed_locked()
             if suffix not in IMAGE_SUFFIXES:
-                return self._record_unreadable(clean_name, f"unsupported file format ({suffix or 'no extension'})")
+                res = self._record_unreadable(clean_name, f"unsupported file format ({suffix or 'no extension'})")
+                if upload_id:
+                    self._upload_results[upload_id] = res
+                return res
             if not data:
-                return self._record_unreadable(clean_name, "file is empty")
+                res = self._record_unreadable(clean_name, "file is empty")
+                if upload_id:
+                    self._upload_results[upload_id] = res
+                return res
 
         tmp_dir = self.root / ".tmp_upload"
         tmp_dir.mkdir(exist_ok=True)
@@ -311,10 +320,18 @@ class ProjectSession:
         except Exception:  # noqa: BLE001
             tmp_file.unlink(missing_ok=True)
             with self.lock:
+                if upload_id and upload_id in self._upload_results:
+                    return self._upload_results[upload_id]
                 self._ensure_import_allowed_locked()
-                return self._record_unreadable(clean_name, "could not decode image file")
+                res = self._record_unreadable(clean_name, "could not decode image file")
+                if upload_id:
+                    self._upload_results[upload_id] = res
+                return res
 
         with self.lock:
+            if upload_id and upload_id in self._upload_results:
+                tmp_file.unlink(missing_ok=True)
+                return self._upload_results[upload_id]
             try:
                 self._ensure_import_allowed_locked()
             except Exception:
@@ -345,7 +362,10 @@ class ProjectSession:
             }
             self.meta["imported"].append(entry)
             self._save_meta()
-            return {"ok": True, "photo": entry}
+            res = {"ok": True, "photo": entry}
+            if upload_id:
+                self._upload_results[upload_id] = res
+            return res
 
     def _record_unreadable(self, filename: str, reason: str) -> dict:
         item = {"filename": filename, "reason": reason}
@@ -1190,8 +1210,9 @@ class ReactStudioHandler(BaseHTTPRequestHandler):
             action = parts[3]
             if action == "photos" and len(parts) == 4:
                 raw_name = unquote(self.headers.get("X-Filename", "photo.jpg"))
+                upload_id = self.headers.get("X-Upload-Id") or None
                 data = self._read_body()
-                res = sess.import_photo(raw_name, data)
+                res = sess.import_photo(raw_name, data, upload_id=upload_id)
                 return self._json(res, 200 if res["ok"] else 422)
             if action == "analyze" and len(parts) == 4:
                 return self._json(sess.start_analysis())

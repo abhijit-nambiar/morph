@@ -41,11 +41,16 @@ export async function uploadPhoto(
   skipBody = false
 ): Promise<{ ok: boolean; filename?: string; error?: string }> {
   const url = `/api/projects/${encodeURIComponent(projectId)}/photos`;
+  const uploadId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const init: RequestInit = {
     method: "POST",
     headers: {
       "Content-Type": "application/octet-stream",
       "X-Filename": encodeURIComponent(file.name),
+      "X-Upload-Id": uploadId,
     },
     body: skipBody ? new Blob([]) : file,
   };
